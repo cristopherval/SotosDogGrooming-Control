@@ -569,6 +569,13 @@ input, select, textarea, .form-control, .form-select { font-size: 16px !importan
   background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; font-size: 40px;
 }
 .profile-hero__avatar img { width: 100%; height: 100%; object-fit: cover; }
+/* A dog with a photo: show it big, across the whole modal, so the groomer
+   can actually see the dog. Capped by the screen height so the name and
+   details still start on the first screen. */
+.profile-hero__avatar--photo {
+  width: 100%; height: auto; aspect-ratio: 1 / 1; max-height: 70vh;
+  border-radius: 20px; margin-bottom: 12px;
+}
 /* A client has no photo, so the hero shows their initials instead. */
 .profile-hero__avatar--initials { font-size: 34px; font-weight: 700; }
 .profile-hero__name { font-size: 20px; font-weight: 800; }

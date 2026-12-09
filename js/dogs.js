@@ -666,7 +666,7 @@ export function openDogProfile(id) {
   function bodyHTML() {
     return `
       <div class="profile-hero">
-        <div class="profile-hero__avatar">
+        <div class="profile-hero__avatar ${hero ? 'profile-hero__avatar--photo' : ''}">
           ${hero ? `<img src="${hero}" alt="" data-zoom/>` : `<i class="ti ti-dog"></i>`}
         </div>
         <div class="profile-hero__name">${escapeHtml(dog.name)}</div>
