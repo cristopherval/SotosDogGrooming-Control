@@ -93,6 +93,8 @@ export const STRINGS = {
 
     // vaccine catalog
     vaccine_catalog: 'Vaccine Catalog', vax_new: 'New Vaccine', vax_name: 'Vaccine Name',
+    vax_form_hint: 'Check the vaccines the dog already has and the date each was applied.',
+    vax_empty_catalog: 'No vaccines in the catalog yet. Add them in Settings → Vaccine Catalog.',
     duration_months: 'Validity (months)',
 
     // settings / backup
@@ -324,6 +326,8 @@ export const STRINGS = {
     no_active_emp: 'No hay empleados activos — agrega uno primero.',
 
     vaccine_catalog: 'Catálogo de Vacunas', vax_new: 'Nueva Vacuna', vax_name: 'Nombre de Vacuna',
+    vax_form_hint: 'Marca las vacunas que ya tiene el perro y la fecha en que se aplicó cada una.',
+    vax_empty_catalog: 'Aún no hay vacunas en el catálogo. Agrégalas en Ajustes → Catálogo de Vacunas.',
     duration_months: 'Vigencia (meses)',
 
     storage_used: 'Almacenamiento usado', backup: 'Respaldo',

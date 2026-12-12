@@ -8,6 +8,7 @@ import {
 } from './utils.js';
 import {
   dogVaccineStatus, statusMeta, renderVaccineChecklist, bindVaccineChecklist,
+  renderVaccineFormRows, bindVaccineFormRows, readVaccineFormRows,
 } from './vaccines.js';
 import { openVisitForm, serviceLabels, markDeparture } from './appointments.js';
 import { openDogSheet } from './print.js';
@@ -441,6 +442,10 @@ export function openDogForm(id) {
           </label>`).join('')}
       </div>
 
+      <label class="form-label" style="margin-top:14px"><i class="ti ti-vaccine"></i> ${escapeHtml(t('vaccines'))}</label>
+      <div class="text-muted small" style="margin:-2px 0 8px">${escapeHtml(t('vax_form_hint'))}</div>
+      <div id="dVax">${renderVaccineFormRows(d ? d.vaccines : {})}</div>
+
       <div class="field" style="margin-top:6px"><label class="form-label">${escapeHtml(t('cut_request'))}</label>
         <textarea id="dCut" class="form-control" rows="2">${d ? escapeHtml(d.cutRequest || '') : ''}</textarea></div>
 
@@ -470,6 +475,7 @@ export function openDogForm(id) {
         });
       }
       renderGallery();
+      bindVaccineFormRows($('#dVax', body));
 
       // Read + resize selected files into the photo list. Shows a spinner tile
       // and blocks Save while photos are still being processed, so a slow phone
@@ -612,7 +618,7 @@ export function openDogForm(id) {
           notes: $('#dNotes', body).value.trim(),
           photos,
           photo: firstPhoto(photos), // representative thumbnail for card/avatar
-          vaccines: d ? (d.vaccines || {}) : {},
+          vaccines: readVaccineFormRows($('#dVax', body), d ? d.vaccines : {}),
           // Editing a pending dog is not the same as approving it — that stays
           // an explicit tap on Approve, so nothing slips into the list silently.
           pending: d ? !!d.pending : false,

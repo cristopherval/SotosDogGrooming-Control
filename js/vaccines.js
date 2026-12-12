@@ -81,6 +81,61 @@ export function bindVaccineChecklist(container, dog, onChange) {
   });
 }
 
+// ---------------- Vaccine checklist inside the dog form ----------------
+// Unlike the profile checklist (which saves on every tap and stamps today's
+// date), the form lets the shop pick the date each vaccine was applied, so a
+// dog vaccinated months ago gets the right expiry from day one. Nothing is
+// saved until the form's Save button.
+
+/** HTML rows: one checkbox + applied-on date per catalog vaccine. */
+export function renderVaccineFormRows(records = {}) {
+  const catalog = store.data.vaccineCatalog;
+  if (!catalog.length) return `<p class="text-muted small mb-2">${escapeHtml(t('vax_empty_catalog'))}</p>`;
+  const today = todayISO();
+  return catalog.map((vax) => {
+    const rec = records[vax.id];
+    const date = rec && rec.date ? rec.date : '';
+    return `
+      <div class="vax-row vax-row--form">
+        <label class="vax-row__info vax-row__check">
+          <input type="checkbox" data-vaxform="${escapeHtml(vax.id)}" ${date ? 'checked' : ''}/>
+          <span class="vax-row__name">${escapeHtml(vax.name)} <small class="text-muted">· ${vax.months}m</small></span>
+        </label>
+        <input type="date" class="form-control vax-row__date" data-vaxdate="${escapeHtml(vax.id)}"
+               value="${date}" max="${today}" aria-label="${escapeHtml(t('applied_on'))} ${escapeHtml(vax.name)}" ${date ? '' : 'disabled'}/>
+      </div>`;
+  }).join('');
+}
+
+/** Checking a vaccine fills in today's date; unchecking disables the date. */
+export function bindVaccineFormRows(container) {
+  $$('[data-vaxform]', container).forEach((cb) => {
+    cb.addEventListener('change', () => {
+      const date = container.querySelector(`[data-vaxdate="${CSS.escape(cb.getAttribute('data-vaxform'))}"]`);
+      if (!date) return;
+      date.disabled = !cb.checked;
+      if (cb.checked && !date.value) date.value = todayISO();
+    });
+  });
+}
+
+/**
+ * Build the dog's vaccines object from the form. Records for vaccines that
+ * are not in the catalog are carried over untouched.
+ */
+export function readVaccineFormRows(container, previous = {}) {
+  const catalogIds = new Set(store.data.vaccineCatalog.map((v) => v.id));
+  const out = {};
+  Object.entries(previous || {}).forEach(([k, v]) => { if (!catalogIds.has(k)) out[k] = v; });
+  $$('[data-vaxform]', container).forEach((cb) => {
+    if (!cb.checked) return;
+    const id = cb.getAttribute('data-vaxform');
+    const date = container.querySelector(`[data-vaxdate="${CSS.escape(id)}"]`);
+    out[id] = { ...((previous || {})[id] || {}), date: (date && date.value) || todayISO() };
+  });
+  return out;
+}
+
 // ---------------- Catalog management (Settings) ----------------
 export function renderCatalog() {
   const wrap = $('#catalogList');

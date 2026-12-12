@@ -609,6 +609,10 @@ input, select, textarea, .form-control, .form-select { font-size: 16px !importan
 .vax-row__info { flex: 1; min-width: 0; }
 .vax-row__name { font-weight: 600; font-size: 14px; }
 .vax-row__meta { font-size: 12px; color: var(--text-muted); }
+/* Dog form: checkbox + vaccine name on the left, applied-on date on the right. */
+.vax-row__check { display: flex; align-items: center; gap: 10px; cursor: pointer; margin: 0; }
+.vax-row__date { width: 150px; flex: none; padding: 6px 8px; font-size: 14px; }
+.vax-row__date:disabled { opacity: .45; }
 
 /* timeline */
 .timeline { position: relative; padding-left: 26px; }
