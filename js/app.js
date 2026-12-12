@@ -1,7 +1,7 @@
 // app.js — bootstrap: auth gate, routing, bottom nav, theme, global event delegation
 import { store, sb } from './store.js';
 import { applyTranslations, t } from './i18n.js';
-import { $, $$, closeModal, escapeHtml, toast, confirmDialog } from './utils.js';
+import { $, $$, closeModal, isModalOpen, escapeHtml, toast, confirmDialog } from './utils.js';
 import {
   renderDogs, initDogFilters, clearFilters, openDogForm,
 } from './dogs.js';
@@ -9,7 +9,8 @@ import { openEmployeeForm } from './employees.js';
 import { renderClients, openClientForm, initClientFilters } from './clients.js';
 import { renderSettings, exportBackup, triggerImport, handleImportFile, setLanguage } from './settings.js';
 import { openVaccineForm } from './vaccines.js';
-import { activeVisits, markDeparture, serviceLabels, renderAppointments, openVisitForm } from './appointments.js';
+import { activeVisits, markDeparture, serviceLabels } from './appointments.js';
+import { renderAgenda, initAgenda, openAgendaNew, refreshAgendaIfVisible, updateAgendaBadge } from './agenda.js';
 import { fmtTime } from './utils.js';
 import { initThemes, applyTheme, resolveTheme } from './themes.js';
 import { isKioskOn, enterKiosk, initKiosk } from './kiosk.js';
@@ -19,7 +20,7 @@ import { isKioskOn, enterKiosk, initKiosk } from './kiosk.js';
 const views = {
   dogs: renderDogs,
   clients: renderClients,
-  appointments: renderAppointments,
+  appointments: renderAgenda, // the Agenda tab (its History sub-tab is the old visits list)
   settings: renderSettings,
 };
 let currentView = 'dogs';
@@ -120,7 +121,7 @@ function wireEvents() {
     if (!btn) return;
     switch (btn.getAttribute('data-action')) {
       case 'add-dog': openDogForm(); break;
-      case 'add-visit': openVisitForm(null, () => { renderAppointments(); renderUpcoming(); }); break;
+      case 'agenda-new': openAgendaNew(); break;
       case 'add-employee': openEmployeeForm(); break;
       case 'add-client': openClientForm(); break;
       case 'add-vaccine': openVaccineForm(); break;
@@ -137,6 +138,7 @@ function wireEvents() {
   // search + filter inputs (wired once, never inside a render)
   initDogFilters();
   initClientFilters();
+  initAgenda();
 
   // import file input
   $('#importFile').addEventListener('change', (e) => {
@@ -250,9 +252,33 @@ async function bootApp({ fromLogin = false } = {}) {
   const emailEl = $('#accountEmail');
   if (emailEl && user) emailEl.textContent = user.email || '';
   showView('dogs');
+  startBookingsLive();
   // This device is the entrance tablet: cover the app with the welcome screen.
   // Skipped right after a manual sign-in — see the note above.
   if (!fromLogin && isKioskOn()) enterKiosk(backFromKiosk);
+}
+
+// ---------------- Online bookings: live updates ----------------
+// A request made on sotosdoggrooming.com/book shows up here within a second
+// (Supabase Realtime), with a toast and the number on the Agenda tab. When the
+// app comes back from the background the bookings are re-read, in case the
+// phone dropped the live connection while it slept.
+let bookingsLiveStarted = false;
+function startBookingsLive() {
+  updateAgendaBadge();
+  if (bookingsLiveStarted) return;
+  bookingsLiveStarted = true;
+  store.listenBookings((kind, cita) => {
+    if (kind === 'new' && cita) toast(t('new_request', { dog: cita.dogName }));
+    refreshAgendaIfVisible();
+  });
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible' || !store.bookingsReady()) return;
+    try {
+      await store.loadBookings();
+      if (!isModalOpen()) refreshAgendaIfVisible(); else updateAgendaBadge();
+    } catch (e) { /* offline: keep what we have */ }
+  });
 }
 
 // ---------------- One-time owner→client migration ----------------

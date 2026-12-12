@@ -22,11 +22,25 @@ export const SERVICES = [
   { key: 'paws', i18n: 'svc_paws' },
   { key: 'teeth', i18n: 'svc_teeth' },
   { key: 'deshed', i18n: 'svc_deshed' },
+  // Added with online booking: same ids the website uses.
+  { key: 'ears', i18n: 'svc_ears' },
+  { key: 'flea', i18n: 'svc_flea' },
 ];
 
 export function serviceLabels(visit) {
   if (visit.services && visit.services.full) return [t('full_service')];
-  return SERVICES.filter((s) => visit.services && visit.services[s.key]).map((s) => t(s.i18n));
+  const svc = visit.services || {};
+  const known = SERVICES.filter((s) => svc[s.key]).map((s) => t(s.i18n));
+  // Services the owner created in the booking settings (checked in from an
+  // appointment) have no translation: show the name from the settings.
+  const extra = Object.keys(svc)
+    .filter((k) => svc[k] && k !== 'full' && !SERVICES.some((s) => s.key === k))
+    .map((k) => {
+      const s = (store.data.bookingConfig?.services || []).find((x) => x.id === k);
+      return s ? s.label : '';
+    })
+    .filter(Boolean);
+  return [...known, ...extra];
 }
 
 /** A visit is "in progress" when it's today and has no departure time yet. */

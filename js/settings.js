@@ -4,6 +4,7 @@ import { t, applyTranslations, getLang } from './i18n.js';
 import { $, $$, confirmDialog, toast } from './utils.js';
 import { renderCatalog } from './vaccines.js';
 import { renderEmployees } from './employees.js';
+import { renderBookingSettings } from './booking-settings.js';
 
 export function renderSettings() {
   const s = store.stats();
@@ -22,6 +23,7 @@ export function renderSettings() {
 
   renderCatalog();
   renderEmployees(); // employees live in this view now, not in the bottom nav
+  renderBookingSettings();
   markActiveLang();
 }
 

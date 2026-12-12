@@ -220,6 +220,54 @@ function apptToRow(a) {
   };
 }
 
+// ---- Online booking (supabase/reservas.sql) ----
+// A "cita" is a booked appointment, one row per dog. Dogs booked together share
+// `codigo`. Status values are stored in Spanish (the website writes them) and
+// translated only for display.
+const hhmm = (v) => (v ? String(v).slice(0, 5) : '');
+function rowToCita(r) {
+  return {
+    id: r.id, codigo: r.codigo || '',
+    contactName: r.nombre_contacto || '', phone: r.telefono || '',
+    dogName: r.nombre_mascota || '', breed: r.raza || '', size: r.tamano || '',
+    services: Array.isArray(r.servicios) ? r.servicios : [],
+    notes: r.notas || '', date: r.fecha || '', time: hhmm(r.hora),
+    bathMin: Number(r.min_bano) || 0, cutTime: hhmm(r.hora_corte), cutMin: Number(r.min_corte) || 0,
+    status: r.estado || 'Pendiente', origin: r.origen || 'Web',
+    createdAt: r.creado_en || '', dogId: r.dog_id || '', clientId: r.client_id || '', visitId: r.visit_id || '',
+  };
+}
+function citaToRow(c) {
+  return {
+    id: c.id, codigo: c.codigo, nombre_contacto: c.contactName || '', telefono: nz(c.phone),
+    nombre_mascota: c.dogName, raza: nz(c.breed), tamano: nz(c.size), servicios: c.services || [],
+    notas: nz(c.notes), fecha: c.date, hora: c.time, min_bano: c.bathMin || 0,
+    hora_corte: c.cutMin > 0 ? nz(c.cutTime) : null, min_corte: c.cutMin > 0 ? c.cutMin : 0,
+    estado: c.status, origen: c.origin || 'Manual',
+    dog_id: nz(c.dogId), client_id: nz(c.clientId), visit_id: nz(c.visitId),
+  };
+}
+function rowToBloqueo(r) {
+  return {
+    id: r.id, date: r.fecha || '', start: hhmm(r.hora_inicio), end: hhmm(r.hora_fin),
+    station: r.estacion || 'ambas', reason: r.motivo || '',
+  };
+}
+function bloqueoToRow(b) {
+  return {
+    id: b.id, fecha: b.date, hora_inicio: b.start, hora_fin: b.end,
+    estacion: b.station || 'ambas', motivo: nz(b.reason),
+  };
+}
+/** Local YYYY-MM-DD, `days` from today. */
+function isoFromToday(days) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+// How far back the agenda loads. Older days live in the visits history.
+const AGENDA_DAYS_BACK = 90;
+
 function rowToVax(r) { return { id: r.id, name: r.name, months: r.months }; }
 function vaxToRow(v) { return { id: v.id, name: v.name, months: v.months }; }
 
@@ -232,10 +280,23 @@ export const store = {
     employees: [],
     appointments: [],
     clients: [],
+    // Online booking. bookingConfig stays null while supabase/reservas.sql has
+    // not been run: the Agenda then explains that instead of breaking.
+    citas: [],
+    bloqueos: [],
+    bookingConfig: null,
   },
 
   // Fetch every table into memory. Call once after login.
   async init() {
+    // Bookings load in parallel but never block the rest of the app: if their
+    // tables are missing, dogs/clients/visits work exactly as before.
+    const bookings = this.loadBookings().catch((e) => console.warn('Bookings unavailable', e));
+    await this._initCore();
+    await bookings;
+  },
+
+  async _initCore() {
     const [dg, em, ap, vc, cl] = await Promise.all([
       sb.from('dogs').select('*'),
       sb.from('employees').select('*'),
@@ -392,6 +453,7 @@ export const store = {
   async deleteDog(id) {
     this.data.dogs = this.data.dogs.filter((d) => d.id !== id);
     this.data.appointments = this.data.appointments.filter((a) => a.dogId !== id);
+    this.data.citas.forEach((c) => { if (c.dogId === id) { c.dogId = ''; c.visitId = ''; } }); // DB: set null
     const { error } = await sb.from('dogs').delete().eq('id', id); // DB cascades appointments
     if (error) { toast(t('save_failed')); throw error; }
   },
@@ -573,8 +635,129 @@ export const store = {
   },
   async deleteAppointment(id) {
     this.data.appointments = this.data.appointments.filter((a) => a.id !== id);
+    this.data.citas.forEach((c) => { if (c.visitId === id) c.visitId = ''; }); // DB: set null
     const { error } = await sb.from('appointments').delete().eq('id', id);
     if (error) { toast(t('save_failed')); throw error; }
+  },
+
+  // ---- online booking: appointments (citas), blocked time, settings ----
+  bookingsReady() { return !!this.data.bookingConfig; },
+
+  /** (Re)load appointments from AGENDA_DAYS_BACK ago onward, blocks and settings. */
+  async loadBookings() {
+    const since = isoFromToday(-AGENDA_DAYS_BACK);
+    const [ci, bl, cf] = await Promise.all([
+      sb.from('citas').select('*').gte('fecha', since),
+      sb.from('bloqueos').select('*').gte('fecha', since),
+      sb.from('ajustes_reserva').select('config').eq('id', 1).maybeSingle(),
+    ]);
+    if (ci.error || bl.error || cf.error) {
+      this.data.bookingConfig = null;
+      throw ci.error || bl.error || cf.error;
+    }
+    this.data.citas = (ci.data || []).map(rowToCita);
+    this.data.bloqueos = (bl.data || []).map(rowToBloqueo);
+    this.data.bookingConfig = cf.data ? cf.data.config : null;
+  },
+
+  getCita(id) { return this.data.citas.find((c) => c.id === id); },
+  citasByCode(codigo) { return this.data.citas.filter((c) => c.codigo === codigo); },
+  /** Web requests still waiting for the owner, today onward. */
+  pendingCitas() {
+    const today = isoFromToday(0);
+    return this.data.citas.filter((c) => c.status === 'Pendiente' && c.date >= today);
+  },
+
+  /** A short booking code nobody else has (same alphabet as the website). */
+  newCitaCode() {
+    const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    for (;;) {
+      let s = '';
+      for (let i = 0; i < 5; i++) s += abc[Math.floor(Math.random() * abc.length)];
+      if (!this.data.citas.some((c) => c.codigo === s)) return s;
+    }
+  },
+
+  async upsertCita(cita) {
+    const i = this.data.citas.findIndex((c) => c.id === cita.id);
+    const prev = i >= 0 ? this.data.citas[i] : null;
+    if (i >= 0) this.data.citas[i] = cita; else this.data.citas.push(cita);
+    const { error } = await sb.from('citas').upsert(citaToRow(cita));
+    if (error) {
+      if (prev) this.data.citas[i] = prev; else this.data.citas = this.data.citas.filter((c) => c !== cita);
+      toast(t('save_failed') + ': ' + error.message);
+      throw error;
+    }
+  },
+
+  /** Change the status of several appointments at once (e.g. a whole booking). */
+  async setCitasStatus(ids, status) {
+    const rows = this.data.citas.filter((c) => ids.includes(c.id));
+    const prev = rows.map((c) => c.status);
+    rows.forEach((c) => { c.status = status; });
+    const { error } = await sb.from('citas').update({ estado: status }).in('id', ids);
+    if (error) {
+      rows.forEach((c, k) => { c.status = prev[k]; });
+      toast(t('save_failed'));
+      throw error;
+    }
+  },
+
+  async deleteCita(id) {
+    const prev = this.data.citas;
+    this.data.citas = prev.filter((c) => c.id !== id);
+    const { error } = await sb.from('citas').delete().eq('id', id);
+    if (error) { this.data.citas = prev; toast(t('save_failed')); throw error; }
+  },
+
+  async upsertBloqueo(b) {
+    const i = this.data.bloqueos.findIndex((x) => x.id === b.id);
+    if (i >= 0) this.data.bloqueos[i] = b; else this.data.bloqueos.push(b);
+    const { error } = await sb.from('bloqueos').upsert(bloqueoToRow(b));
+    if (error) {
+      this.data.bloqueos = this.data.bloqueos.filter((x) => x !== b);
+      toast(t('save_failed') + ': ' + error.message);
+      throw error;
+    }
+  },
+
+  async deleteBloqueo(id) {
+    const prev = this.data.bloqueos;
+    this.data.bloqueos = prev.filter((b) => b.id !== id);
+    const { error } = await sb.from('bloqueos').delete().eq('id', id);
+    if (error) { this.data.bloqueos = prev; toast(t('save_failed')); throw error; }
+  },
+
+  /** Save the owner's booking settings (hours, services…). The website reads them live. */
+  async saveBookingConfig(config) {
+    const prev = this.data.bookingConfig;
+    this.data.bookingConfig = config;
+    const { error } = await sb.from('ajustes_reserva')
+      .update({ config, updated_at: new Date().toISOString() }).eq('id', 1);
+    if (error) { this.data.bookingConfig = prev; toast(t('save_failed') + ': ' + error.message); throw error; }
+  },
+
+  /**
+   * Live updates: new web bookings appear without reloading.
+   * onChange(kind, cita) — kind is 'new' for a fresh web request, else 'change'.
+   */
+  listenBookings(onChange) {
+    if (this._bookingChannel || !this.bookingsReady()) return;
+    this._bookingChannel = sb.channel('citas-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'citas' }, (p) => {
+        if (p.eventType === 'DELETE') {
+          const id = p.old && p.old.id;
+          this.data.citas = this.data.citas.filter((c) => c.id !== id);
+          onChange('change', null);
+          return;
+        }
+        const cita = rowToCita(p.new);
+        const i = this.data.citas.findIndex((c) => c.id === cita.id);
+        const isNew = i < 0;
+        if (isNew) this.data.citas.push(cita); else this.data.citas[i] = cita;
+        onChange(isNew && p.eventType === 'INSERT' && cita.origin === 'Web' ? 'new' : 'change', cita);
+      })
+      .subscribe();
   },
 
   // ---- vaccine catalog ----

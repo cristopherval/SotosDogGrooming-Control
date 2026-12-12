@@ -144,18 +144,25 @@
       </div>
     </section>
 
-    <!-- ---------- VIEW: APPOINTMENTS ---------- -->
+    <!-- ---------- VIEW: AGENDA (appointments + web bookings; History = walk-in visits) ---------- -->
     <section class="view d-none" data-view="appointments">
       <div class="view-head">
-        <h1 class="view-title" data-i18n="nav_appointments">Visits</h1>
-        <button class="btn btn-primary btn-add" data-action="add-visit">
-          <i class="ti ti-plus"></i><span data-i18n="new_visit">New Visit</span>
+        <h1 class="view-title" data-i18n="nav_appointments">Agenda</h1>
+        <button class="btn btn-primary btn-add" data-action="agenda-new">
+          <i class="ti ti-plus"></i><span data-i18n="add">Add</span>
         </button>
       </div>
-      <div id="apptList" class="appt-list"></div>
-      <div id="apptEmpty" class="empty-state d-none">
-        <i class="ti ti-calendar-off"></i>
-        <p data-i18n="no_appointments">No appointments yet.</p>
+      <div class="seg">
+        <button class="seg__btn is-active" type="button" data-agenda-tab="day"><i class="ti ti-calendar-event"></i> <span data-i18n="nav_appointments">Agenda</span></button>
+        <button class="seg__btn" type="button" data-agenda-tab="history"><i class="ti ti-history"></i> <span data-i18n="visit_history">History</span></button>
+      </div>
+      <div id="agendaPane"></div>
+      <div id="historyPane" class="d-none">
+        <div id="apptList" class="appt-list"></div>
+        <div id="apptEmpty" class="empty-state d-none">
+          <i class="ti ti-calendar-off"></i>
+          <p data-i18n="no_appointments">No appointments yet.</p>
+        </div>
       </div>
     </section>
 
@@ -219,6 +226,17 @@
           <button id="backfillBtn" class="btn btn-primary" data-action="backfill-clients">
             <i class="ti ti-users-plus"></i><span data-i18n="backfill_btn">Create clients</span>
           </button>
+        </div>
+      </div>
+
+      <!-- Online booking (sotosdoggrooming.com/book) — rendered by js/booking-settings.js -->
+      <div class="card soft-card">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <strong data-i18n="online_booking">Online booking</strong>
+            <i class="ti ti-world" style="font-size:20px"></i>
+          </div>
+          <div id="bookingCardBody"></div>
         </div>
       </div>
 
@@ -339,7 +357,7 @@
       <i class="ti ti-users"></i><span data-i18n="nav_clients">Clients</span>
     </button>
     <button class="bottom-nav__item" data-nav="appointments">
-      <i class="ti ti-clipboard-list"></i><span data-i18n="nav_appointments">Visits</span>
+      <i class="ti ti-calendar-event"></i><span data-i18n="nav_appointments">Agenda</span>
     </button>
     <button class="bottom-nav__item" data-nav="settings">
       <i class="ti ti-settings"></i><span data-i18n="nav_settings">Settings</span>
