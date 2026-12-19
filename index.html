@@ -11,8 +11,9 @@
   <title>Soto's Dog Grooming</title>
 
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="icons/icon.svg" />
+  <link rel="icon" href="icons/favicon-48.png" type="image/png" sizes="48x48" />
+  <link rel="icon" href="icons/logo-192.png" type="image/png" sizes="192x192" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
 
   <!-- Tabler core + icons -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.0.0-beta21/dist/css/tabler.min.css" />
@@ -46,7 +47,7 @@
   <header class="app-header">
     <div class="app-header__inner">
       <div class="app-brand">
-        <span class="app-brand__logo"><i class="ti ti-paw"></i></span>
+        <span class="app-brand__logo"><img src="icons/logo-192.png" alt="Soto's Dog Grooming" /></span>
         <div class="app-brand__text">
           <strong>Soto's</strong>
           <small data-i18n="brand_subtitle">Dog Grooming</small>
@@ -128,15 +129,6 @@
       <!-- New dogs registered on the entrance tablet, waiting for review -->
       <div id="pendingPanel" class="pending-panel d-none"></div>
 
-      <!-- Upcoming appointments widget -->
-      <div id="upcomingWrap" class="upcoming d-none">
-        <div class="upcoming__head">
-          <i class="ti ti-dog"></i>
-          <span data-i18n="in_shop_now">In the shop now</span>
-        </div>
-        <div id="upcomingList" class="upcoming__list"></div>
-      </div>
-
       <div id="dogList" class="card-grid"></div>
       <div id="dogEmpty" class="empty-state d-none">
         <i class="ti ti-dog"></i>
@@ -188,6 +180,14 @@
         <i class="ti ti-users"></i>
         <p data-i18n="no_clients">No clients yet. Tap “Add Client” to start.</p>
       </div>
+    </section>
+
+    <!-- ---------- VIEW: FINANZAS (income = visit prices, expenses, templates) ---------- -->
+    <section class="view d-none" data-view="finance">
+      <div class="view-head">
+        <h1 class="view-title" data-i18n="nav_finance">Finances</h1>
+      </div>
+      <div id="financePane"></div>
     </section>
 
     <!-- ---------- VIEW: SETTINGS ---------- -->
@@ -359,6 +359,9 @@
     <button class="bottom-nav__item" data-nav="appointments">
       <i class="ti ti-calendar-event"></i><span data-i18n="nav_appointments">Agenda</span>
     </button>
+    <button class="bottom-nav__item" data-nav="finance">
+      <i class="ti ti-cash"></i><span data-i18n="nav_finance">Finances</span>
+    </button>
     <button class="bottom-nav__item" data-nav="settings">
       <i class="ti ti-settings"></i><span data-i18n="nav_settings">Settings</span>
     </button>
@@ -368,7 +371,7 @@
   <div id="loginOverlay" class="login-overlay">
     <form id="loginForm" class="login-card" autocomplete="on">
       <div class="login-brand">
-        <span class="app-brand__logo"><i class="ti ti-paw"></i></span>
+        <span class="app-brand__logo"><img src="icons/logo-192.png" alt="Soto's Dog Grooming" /></span>
         <div class="login-brand__text">
           <strong>Soto's Dog Grooming</strong>
           <small data-i18n="sign_in_subtitle">Sign in to manage your shop</small>

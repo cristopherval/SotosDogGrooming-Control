@@ -1,5 +1,5 @@
 // sw.js — minimal offline cache for the app shell
-const CACHE = 'sotos-v35';
+const CACHE = 'sotos-v36';
 const ASSETS = [
   './',
   './index.html',
@@ -23,10 +23,16 @@ const ASSETS = [
   './js/settings.js',
   './js/print.js',
   './js/kiosk.js',
+  './js/finance.js',
   './vendor/heic2any.min.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/logosotos.jpg',
+  './icons/logo-192.png',
+  './icons/logo-512.png',
+  './icons/logo-maskable-512.png',
+  './icons/apple-touch-icon.png',
+  './icons/favicon-48.png',
   './img/welcome-dogs.webp',
   './img/toy-bone.svg',
   './img/toy-ball-teal.svg',

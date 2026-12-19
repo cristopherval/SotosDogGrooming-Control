@@ -9,9 +9,8 @@ import { openEmployeeForm } from './employees.js';
 import { renderClients, openClientForm, initClientFilters } from './clients.js';
 import { renderSettings, exportBackup, triggerImport, handleImportFile, setLanguage } from './settings.js';
 import { openVaccineForm } from './vaccines.js';
-import { activeVisits, markDeparture, serviceLabels } from './appointments.js';
 import { renderAgenda, initAgenda, openAgendaNew, refreshAgendaIfVisible, updateAgendaBadge } from './agenda.js';
-import { fmtTime } from './utils.js';
+import { renderFinance, initFinance } from './finance.js';
 import { initThemes, applyTheme, resolveTheme } from './themes.js';
 import { isKioskOn, enterKiosk, initKiosk } from './kiosk.js';
 
@@ -21,47 +20,20 @@ const views = {
   dogs: renderDogs,
   clients: renderClients,
   appointments: renderAgenda, // the Agenda tab (its History sub-tab is the old visits list)
+  finance: renderFinance,
   settings: renderSettings,
 };
 let currentView = 'dogs';
 
 // ---------------- Routing ----------------
+// The old "In the shop now" box on the home screen is gone: dogs being
+// attended are now pinned to the top of the dog list with their switch on.
 function showView(name) {
   currentView = name;
   $$('.view').forEach((v) => v.classList.toggle('d-none', v.getAttribute('data-view') !== name));
   $$('.bottom-nav__item').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-nav') === name));
   if (views[name]) views[name]();
-  if (name === 'dogs') renderUpcoming();
   window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-// ---------------- "In the shop now" widget (home) ----------------
-// Live walk-in visits (arrived today, not checked out yet) with a quick
-// check-out button. Hidden when nobody is currently in the shop.
-function renderUpcoming() {
-  const wrap = $('#upcomingWrap');
-  const list = $('#upcomingList');
-  const items = activeVisits();
-  if (!items.length) { wrap.classList.add('d-none'); list.innerHTML = ''; return; }
-  wrap.classList.remove('d-none');
-  list.innerHTML = items.map((v) => {
-    const dog = store.getDog(v.dogId);
-    if (!dog) return '';
-    return `
-      <div class="upcoming-item">
-        <div class="upcoming-item__info">
-          <div class="upcoming-item__name">${escapeHtml(dog.name)}</div>
-          <div class="upcoming-item__date"><i class="ti ti-login-2"></i> ${escapeHtml(fmtTime(v.time))} · ${escapeHtml(serviceLabels(v).join(', ') || '—')}</div>
-        </div>
-        <div class="upcoming-item__actions">
-          <button class="btn btn-sm btn-checkout" data-checkout="${escapeHtml(v.id)}"><i class="ti ti-logout-2"></i></button>
-        </div>
-      </div>`;
-  }).join('');
-  $$('[data-checkout]', list).forEach((b) => b.onclick = () => {
-    const v = store.data.appointments.find((a) => a.id === b.getAttribute('data-checkout'));
-    if (v) markDeparture(v, renderUpcoming);
-  });
 }
 
 // Theme handling lives in themes.js (12+1 swappable themes with its own selector).
@@ -139,6 +111,7 @@ function wireEvents() {
   initDogFilters();
   initClientFilters();
   initAgenda();
+  initFinance();
 
   // import file input
   $('#importFile').addEventListener('change', (e) => {
@@ -155,7 +128,6 @@ function wireEvents() {
     setLanguage(b.getAttribute('data-lang'), () => {
       // refresh dynamic content in current language
       if (views[currentView]) views[currentView]();
-      if (currentView === 'dogs') renderUpcoming();
     });
   });
 }

@@ -44,7 +44,7 @@ export function serviceLabels(visit) {
 }
 
 /** A visit is "in progress" when it's today and has no departure time yet. */
-function isLive(v) { return v.date === todayISO() && !v.timeOut; }
+export function isLive(v) { return v.date === todayISO() && !v.timeOut; }
 
 /** In-progress visits (dogs currently in the shop), earliest arrival first. */
 export function activeVisits() {
@@ -53,14 +53,64 @@ export function activeVisits() {
     .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
 }
 
+/** The dog's in-progress visit today, if it is being attended right now. */
+export function liveVisitFor(dogId) {
+  return activeVisits().find((v) => v.dogId === dogId) || null;
+}
+
+/**
+ * The amount charged on a visit as a number. Prices are typed as free text
+ * ("45", "$45", "45.50", "1,200"), so this keeps only the number.
+ */
+export function parseAmount(value) {
+  let s = String(value == null ? '' : value).replace(/[^\d.,-]/g, '');
+  if (!s) return 0;
+  // "1,200.50" / "1,200" -> thousands comma; "45,50" -> decimal comma
+  if (s.includes('.') || /,\d{3}(\D|$)/.test(s)) s = s.replace(/,/g, '');
+  else s = s.replace(',', '.');
+  const n = parseFloat(s);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * The "in service" switch on a dog card was turned ON: open a visit for today
+ * with the arrival time = now, the dog's usual price and groomer. The dog is
+ * then "in the shop" until the visit is closed (switch OFF → checkout form).
+ */
+export async function startService(dog) {
+  if (!dog || liveVisitFor(dog.id)) return;
+  await store.upsertAppointment({
+    id: store.uid('visit'),
+    dogId: dog.id,
+    date: todayISO(),
+    time: nowTime(),
+    timeOut: '',
+    price: dog.price || '',
+    employeeId: dog.employeeId || '',
+    services: {},
+    createdAt: todayISO(),
+  });
+}
+
 /**
  * Open the visit form.
  *   - openVisitForm()                 → new walk-in, shows a dog picker
  *   - openVisitForm(dogId, onSaved)   → new visit for a known dog (from profile)
  *   - openVisitForm(dogId, onSaved, visitId) → edit an existing visit
  * onSaved() refreshes the caller (visits view / dog profile).
+ *
+ * opts.checkout — closing a dog's attention (switch OFF / "Check out"): the
+ *   departure time is filled with now and is required, so the visit is
+ *   recorded as done with its price.
+ * opts.finished — a new visit that already happened (recorded afterwards from
+ *   Finanzas): departure defaults to now and is required, so it never shows
+ *   up as a dog still being attended.
+ * opts.date — initial date for a new visit (default: today).
+ * opts.onCancel — called when the form is closed without saving.
  */
-export function openVisitForm(dogId, onSaved, visitId) {
+export function openVisitForm(dogId, onSaved, visitId, opts = {}) {
+  const checkout = !!opts.checkout;
+  const finished = checkout || !!opts.finished;
   const visit = visitId ? store.data.appointments.find((a) => a.id === visitId) : null;
   const fixedDogId = visit ? visit.dogId : (dogId || '');
   const showPicker = !fixedDogId; // only when it's a brand-new walk-in with no dog yet
@@ -100,12 +150,24 @@ export function openVisitForm(dogId, onSaved, visitId) {
          <input class="form-control" value="${escapeHtml(fixedDog ? fixedDog.name : '')}" disabled />
        </div>`;
 
-  const priceValue = visit ? (visit.price || '') : (fixedDog ? (fixedDog.price || '') : '');
+  const priceValue = visit
+    ? (visit.price || (checkout && fixedDog ? fixedDog.price || '' : ''))
+    : (fixedDog ? (fixedDog.price || '') : '');
+  const outValue = visit ? (visit.timeOut || (checkout ? nowTime() : '')) : (finished ? nowTime() : '');
+  let saved = false;
 
   openModal({
-    title: visit ? t('visit_edit') : t('visit_new'),
+    title: checkout ? t('visit_checkout_title', { dog: fixedDog ? fixedDog.name : '' })
+      : (visit ? t('visit_edit') : (finished ? t('visit_record') : t('visit_new'))),
+    onClose() { if (!saved && typeof opts.onCancel === 'function') opts.onCancel(); },
     bodyHTML: `
       ${dogFieldHTML}
+
+      ${finished ? `
+      <div class="field">
+        <label class="form-label">${escapeHtml(t('amount'))}</label>
+        <input id="vPrice" class="form-control input-highlight input-amount" inputmode="decimal" placeholder="$" value="${escapeHtml(priceValue)}" />
+      </div>` : ''}
 
       <label class="form-label">${escapeHtml(t('services'))}</label>
       <div class="services-list">
@@ -119,7 +181,7 @@ export function openVisitForm(dogId, onSaved, visitId) {
       <div class="form-row">
         <div class="field">
           <label class="form-label">${escapeHtml(t('date'))}</label>
-          <input id="vDate" type="date" class="form-control" value="${visit ? (visit.date || todayISO()) : todayISO()}" />
+          <input id="vDate" type="date" class="form-control" value="${visit ? (visit.date || todayISO()) : (opts.date || todayISO())}" />
         </div>
         <div class="field">
           <label class="form-label">${escapeHtml(t('arrival'))}</label>
@@ -130,12 +192,13 @@ export function openVisitForm(dogId, onSaved, visitId) {
       <div class="form-row">
         <div class="field">
           <label class="form-label">${escapeHtml(t('departure'))}</label>
-          <input id="vOut" type="time" class="form-control" value="${visit ? (visit.timeOut || '') : ''}" />
+          <input id="vOut" type="time" class="form-control" value="${outValue}" />
         </div>
+        ${finished ? '' : `
         <div class="field">
           <label class="form-label">${escapeHtml(t('amount'))}</label>
           <input id="vPrice" class="form-control" inputmode="decimal" placeholder="$" value="${escapeHtml(priceValue)}" />
-        </div>
+        </div>`}
       </div>
 
       <div class="field">
@@ -144,9 +207,9 @@ export function openVisitForm(dogId, onSaved, visitId) {
       </div>`,
     footHTML: `
       <button class="btn btn-outline-secondary" data-act="cancel">${escapeHtml(t('cancel'))}</button>
-      <button class="btn btn-primary" data-act="save">${escapeHtml(t('save'))}</button>`,
+      <button class="btn ${checkout ? 'btn-checkout' : 'btn-primary'}" data-act="save">${escapeHtml(checkout ? t('visit_checkout_save') : t('save'))}</button>`,
     onMount(body, foot) {
-      const full = $('#svcFull', body);
+      if (checkout) setTimeout(() => { const p = $('#vPrice', body); if (p && !p.value) p.focus(); }, 50);      const full = $('#svcFull', body);
       const items = $$('[data-svc]', body);
       full.checked = full.checked || (items.length > 0 && items.every((c) => c.checked));
       full.addEventListener('change', () => { items.forEach((cb) => { cb.checked = full.checked; }); });
@@ -223,13 +286,15 @@ export function openVisitForm(dogId, onSaved, visitId) {
             dogId: chosenDog,
             date: $('#vDate', body).value || todayISO(),
             time: $('#vIn', body).value || nowTime(),
-            timeOut: $('#vOut', body).value || '',
+            // closing the attention always records a departure time
+            timeOut: $('#vOut', body).value || (finished ? nowTime() : ''),
             price: $('#vPrice', body).value.trim(),
             employeeId: $('#vEmp', body).value || '',
             services,
             createdAt: visit ? (visit.createdAt || todayISO()) : todayISO(),
           });
-          closeModal(); toast(t('saved'));
+          saved = true;
+          closeModal(); toast(checkout ? t('checked_out') : t('saved'));
           if (typeof onSaved === 'function') onSaved();
         } catch (e) { saveBtn.disabled = false; }
       };
@@ -237,14 +302,14 @@ export function openVisitForm(dogId, onSaved, visitId) {
   });
 }
 
-/** Stamp the departure time (now) on a live visit and save. */
-export async function markDeparture(visit, onDone) {
+/**
+ * Close a live visit: opens the checkout form (departure = now, price, services)
+ * so every finished visit is recorded with what was charged — that's what the
+ * Finanzas tab adds up. Cancelling leaves the dog in service.
+ */
+export function markDeparture(visit, onDone) {
   if (!visit) return;
-  try {
-    await store.upsertAppointment({ ...visit, timeOut: nowTime() });
-    toast(t('checked_out'));
-    if (typeof onDone === 'function') onDone();
-  } catch (e) { /* store toasted */ }
+  openVisitForm(visit.dogId, onDone, visit.id, { checkout: true, onCancel: onDone });
 }
 
 // ---------------- Visits view (bottom-nav) ----------------

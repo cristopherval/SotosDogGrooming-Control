@@ -10,7 +10,9 @@ import {
   dogVaccineStatus, statusMeta, renderVaccineChecklist, bindVaccineChecklist,
   renderVaccineFormRows, bindVaccineFormRows, readVaccineFormRows,
 } from './vaccines.js';
-import { openVisitForm, serviceLabels, markDeparture } from './appointments.js';
+import {
+  openVisitForm, serviceLabels, markDeparture, activeVisits, liveVisitFor, startService,
+} from './appointments.js';
 import { openDogSheet } from './print.js';
 import { openClientProfile } from './clients.js';
 
@@ -160,6 +162,7 @@ function renderPendingPanel() {
 
 // ---------------- Home render ----------------
 export function renderDogs() {
+  closeContactMenu(); // its card is about to be rebuilt
   syncFilterOptions();
   renderPendingPanel();
   const list = $('#dogList');
@@ -169,32 +172,142 @@ export function renderDogs() {
   if (!store.data.dogs.length) { list.innerHTML = ''; empty.classList.remove('d-none'); }
   else { empty.classList.add('d-none'); }
 
-  list.innerHTML = dogs.map((d) => {
-    const status = dogVaccineStatus(d);
-    const meta = statusMeta(status);
-    const avatar = d.photo
-      ? `<span class="dog-card__avatar"><img src="${d.photo}" alt=""/></span>`
-      : `<span class="dog-card__avatar"><i class="ti ti-dog"></i></span>`;
-    const badges =
-      (birthdayThisMonth(d) ? `<span class="mini-badge badge-bday" title="${escapeHtml(t('birthday_month'))}"><i class="ti ti-cake"></i></span>` : '') +
-      (hasAlert(d) ? `<span class="mini-badge badge-alert" title="${escapeHtml(t('has_alert'))}"><i class="ti ti-alert-triangle"></i></span>` : '');
-    const owner = [d.ownerFirst, d.ownerLast].filter(Boolean).join(' ');
-    return `
-      <div class="dog-card" data-id="${escapeHtml(d.id)}">
-        ${avatar}
-        <div class="dog-card__body">
-          <div class="dog-card__name">
-            <span class="status-dot status-${status}"></span>
-            ${escapeHtml(d.name)} ${badges}
-          </div>
-          <div class="dog-card__sub">${escapeHtml([d.breed, d.color].filter(Boolean).join(' · ') || '—')}</div>
-          ${owner ? `<div class="dog-card__owner"><i class="ti ti-user"></i> ${escapeHtml(owner)}</div>` : ''}
-        </div>
-        <span class="status-pill pill-${meta.cls}"><i class="ti ${meta.icon}"></i></span>
-      </div>`;
-  }).join('');
+  // Dogs being attended right now (switch ON) are pinned to the top, in the
+  // order they arrived; everyone else keeps the chosen sort below them.
+  const live = new Map(activeVisits().map((v) => [v.dogId, v]));
+  const inService = dogs.filter((d) => live.has(d.id))
+    .sort((a, b) => (live.get(a.id).time || '').localeCompare(live.get(b.id).time || ''));
+  const rest = dogs.filter((d) => !live.has(d.id));
 
-  $$('.dog-card', list).forEach((c) => c.onclick = () => openDogProfile(c.getAttribute('data-id')));
+  const head = (icon, text, cls = '') =>
+    `<div class="dog-list-head ${cls}"><i class="ti ${icon}"></i> ${escapeHtml(text)}</div>`;
+
+  list.innerHTML = (inService.length
+    ? head('ti-scissors', `${t('in_service_now')} (${inService.length})`, 'dog-list-head--live')
+      + inService.map((d) => dogCardHTML(d, live.get(d.id))).join('')
+      + (rest.length ? head('ti-dog', t('all_dogs')) : '')
+    : '')
+    + rest.map((d) => dogCardHTML(d, null)).join('');
+
+  $$('.dog-card', list).forEach((c) => c.onclick = (e) => {
+    // the switch and the ⋮ menu have their own actions
+    if (e.target.closest('.svc-switch, .dog-card__more, .contact-menu')) return;
+    openDogProfile(c.getAttribute('data-id'));
+  });
+  $$('[data-svc-switch]', list).forEach((input) => input.addEventListener('change', () => onServiceSwitch(input)));
+  $$('[data-more]', list).forEach((b) => b.onclick = (e) => {
+    e.stopPropagation();
+    toggleContactMenu(b);
+  });
+}
+
+// ---------------- ⋮ menu on the dog card: contact the owner ----------------
+// WhatsApp, SMS or a call to the owner's phone, without opening the profile.
+// One menu at a time; it closes on any tap outside it, on scroll and on Esc.
+let openMenu = null;
+function closeContactMenu() {
+  if (!openMenu) return;
+  openMenu.btn.setAttribute('aria-expanded', 'false');
+  openMenu.el.remove();
+  openMenu = null;
+}
+function toggleContactMenu(btn) {
+  const wasThis = openMenu && openMenu.btn === btn;
+  closeContactMenu();
+  if (wasThis) return;
+  const dog = store.getDog(btn.getAttribute('data-more'));
+  if (!dog) return;
+  const phone = (dog.phone || '').trim();
+  const el = document.createElement('div');
+  el.className = 'contact-menu';
+  el.setAttribute('role', 'menu');
+  el.innerHTML = phone
+    ? `
+      <div class="contact-menu__head">${escapeHtml([dog.ownerFirst, dog.ownerLast].filter(Boolean).join(' ') || dog.name)}</div>
+      <a role="menuitem" class="contact-menu__item contact-menu__item--wa" href="${waLink(phone)}" target="_blank" rel="noopener noreferrer"><i class="ti ti-brand-whatsapp"></i> ${escapeHtml(t('whatsapp'))}</a>
+      <a role="menuitem" class="contact-menu__item contact-menu__item--sms" href="${smsLink(phone)}"><i class="ti ti-message"></i> ${escapeHtml(t('sms'))}</a>
+      <a role="menuitem" class="contact-menu__item contact-menu__item--call" href="${telLink(phone)}"><i class="ti ti-phone"></i> ${escapeHtml(t('call'))}</a>`
+    : `<div class="contact-menu__empty"><i class="ti ti-phone-off"></i> ${escapeHtml(t('no_phone'))}</div>`;
+  // Anchored to the card (position: relative) under the ⋮ button.
+  btn.closest('.dog-card').appendChild(el);
+  btn.setAttribute('aria-expanded', 'true');
+  openMenu = { btn, el };
+  // a tap on an option leaves the app (WhatsApp / SMS / phone): close behind it
+  el.addEventListener('click', (e) => { e.stopPropagation(); if (e.target.closest('a')) closeContactMenu(); });
+}
+document.addEventListener('click', (e) => {
+  if (openMenu && !openMenu.el.contains(e.target) && !openMenu.btn.contains(e.target)) closeContactMenu();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeContactMenu(); });
+window.addEventListener('scroll', closeContactMenu, { passive: true });
+
+/** One dog card. `visit` is its in-progress visit when the dog is being attended. */
+function dogCardHTML(d, visit) {
+  const status = dogVaccineStatus(d);
+  const meta = statusMeta(status);
+  const avatar = d.photo
+    ? `<span class="dog-card__avatar"><img src="${d.photo}" alt=""/></span>`
+    : `<span class="dog-card__avatar"><i class="ti ti-dog"></i></span>`;
+  const badges =
+    (birthdayThisMonth(d) ? `<span class="mini-badge badge-bday" title="${escapeHtml(t('birthday_month'))}"><i class="ti ti-cake"></i></span>` : '') +
+    (hasAlert(d) ? `<span class="mini-badge badge-alert" title="${escapeHtml(t('has_alert'))}"><i class="ti ti-alert-triangle"></i></span>` : '');
+  const owner = [d.ownerFirst, d.ownerLast].filter(Boolean).join(' ');
+  const on = !!visit;
+  return `
+    <div class="dog-card ${on ? 'is-in-service' : ''}" data-id="${escapeHtml(d.id)}">
+      ${avatar}
+      <div class="dog-card__body">
+        <div class="dog-card__name">
+          <span class="status-dot status-${status}"></span>
+          ${escapeHtml(d.name)} ${badges}
+        </div>
+        <div class="dog-card__sub">${escapeHtml([d.breed, d.color].filter(Boolean).join(' · ') || '—')}</div>
+        ${on
+          ? `<div class="dog-card__live"><i class="ti ti-clock"></i> ${escapeHtml(t('in_service_since', { time: fmtTime(visit.time) }))}</div>`
+          : (owner ? `<div class="dog-card__owner"><i class="ti ti-user"></i> ${escapeHtml(owner)}</div>` : '')}
+      </div>
+      <div class="dog-card__side">
+        <div class="dog-card__side-top">
+          <span class="status-pill pill-${meta.cls}"><i class="ti ${meta.icon}"></i></span>
+          <button type="button" class="btn btn-icon dog-card__more" data-more="${escapeHtml(d.id)}"
+                  aria-haspopup="menu" aria-expanded="false" aria-label="${escapeHtml(t('contact_owner'))}">
+            <i class="ti ti-dots-vertical"></i>
+          </button>
+        </div>
+        <label class="svc-switch" title="${escapeHtml(t(on ? 'service_switch_off' : 'service_switch_on'))}">
+          <input type="checkbox" role="switch" data-svc-switch="${escapeHtml(d.id)}" ${on ? 'checked' : ''}
+                 aria-label="${escapeHtml(t('in_service'))}: ${escapeHtml(d.name)}" />
+          <span class="svc-switch__track"><span class="svc-switch__thumb"></span></span>
+        </label>
+      </div>
+    </div>`;
+}
+
+/**
+ * The "in service" switch.
+ *   ON  → the dog starts being attended (a visit opens with arrival = now).
+ *   OFF → the checkout form opens to record the visit and its price. The
+ *         switch stays on until that form is saved; cancelling keeps the dog
+ *         in service.
+ */
+async function onServiceSwitch(input) {
+  const dog = store.getDog(input.getAttribute('data-svc-switch'));
+  if (!dog) return;
+  if (input.checked) {
+    input.disabled = true;
+    try {
+      await startService(dog);
+      toast(t('service_started', { dog: dog.name }));
+    } catch (e) {
+      input.checked = false; // store already toasted the reason
+    }
+    renderDogs();
+    return;
+  }
+  input.checked = true; // not off until the visit is saved
+  const visit = liveVisitFor(dog.id);
+  if (!visit) { renderDogs(); return; }
+  markDeparture(visit, renderDogs);
 }
 
 function filteredDogs() {

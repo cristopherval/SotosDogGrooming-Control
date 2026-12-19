@@ -268,6 +268,33 @@ function isoFromToday(days) {
 // How far back the agenda loads. Older days live in the visits history.
 const AGENDA_DAYS_BACK = 90;
 
+// ---- Finanzas (supabase/finanzas.sql) ----
+// Income is not stored here: it is the price of each visit (appointments).
+// These two tables only hold expenses and the quick-pick expense templates.
+const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+function rowToExpense(r) {
+  return {
+    id: r.id, date: r.date || '', name: r.name || '', amount: num(r.amount),
+    notes: r.notes || '', photo: r.photo || '', templateId: r.template_id || '',
+    createdAt: r.created_at || '',
+  };
+}
+function expenseToRow(e) {
+  return {
+    id: e.id, date: e.date, name: e.name, amount: num(e.amount),
+    notes: nz(e.notes), photo: nz(e.photo), template_id: nz(e.templateId),
+  };
+}
+function rowToTemplate(r) {
+  return { id: r.id, name: r.name || '', amount: r.amount == null ? '' : num(r.amount), photo: r.photo || '', sort: r.sort || 0 };
+}
+function templateToRow(tp) {
+  return {
+    id: tp.id, name: tp.name, amount: tp.amount === '' || tp.amount == null ? null : num(tp.amount),
+    photo: nz(tp.photo), sort: tp.sort || 0,
+  };
+}
+
 function rowToVax(r) { return { id: r.id, name: r.name, months: r.months }; }
 function vaxToRow(v) { return { id: v.id, name: v.name, months: v.months }; }
 
@@ -285,15 +312,22 @@ export const store = {
     citas: [],
     bloqueos: [],
     bookingConfig: null,
+    // Finanzas. financeReady stays false while supabase/finanzas.sql has not
+    // been run: the Finanzas tab then explains that instead of breaking.
+    expenses: [],
+    expenseTemplates: [],
+    financeReady: false,
   },
 
   // Fetch every table into memory. Call once after login.
   async init() {
-    // Bookings load in parallel but never block the rest of the app: if their
-    // tables are missing, dogs/clients/visits work exactly as before.
+    // Bookings and finances load in parallel but never block the rest of the
+    // app: if their tables are missing, dogs/clients/visits work as before.
     const bookings = this.loadBookings().catch((e) => console.warn('Bookings unavailable', e));
+    const finance = this.loadFinance().catch((e) => console.warn('Finance unavailable', e));
     await this._initCore();
     await bookings;
+    await finance;
   },
 
   async _initCore() {
@@ -760,6 +794,80 @@ export const store = {
       .subscribe();
   },
 
+  // ---- finanzas: expenses + expense templates ----
+  async loadFinance() {
+    const [ex, tp] = await Promise.all([
+      sb.from('expenses').select('*'),
+      sb.from('expense_templates').select('*'),
+    ]);
+    if (ex.error || tp.error) {
+      this.data.financeReady = false;
+      throw ex.error || tp.error;
+    }
+    this.data.expenses = (ex.data || []).map(rowToExpense);
+    this.data.expenseTemplates = (tp.data || []).map(rowToTemplate);
+    this.data.financeReady = true;
+  },
+
+  /** Templates in the order the shop arranged them, then by name. */
+  templatesSorted() {
+    return this.data.expenseTemplates.slice()
+      .sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name));
+  },
+
+  /** Upload a base64 photo to Storage (expenses/ folder) and return its URL. */
+  async _uploadFinancePhoto(photo) {
+    if (!photo || !photo.startsWith('data:')) return photo || '';
+    try {
+      const [url] = await this._uploadPhotoArray('expenses', [photo]);
+      return url || '';
+    } catch (e) {
+      toast(t('save_failed') + (e && e.message ? ': ' + e.message : ''));
+      throw e;
+    }
+  },
+
+  async upsertExpense(exp) {
+    exp.photo = await this._uploadFinancePhoto(exp.photo);
+    const i = this.data.expenses.findIndex((e) => e.id === exp.id);
+    const prev = i >= 0 ? this.data.expenses[i] : null;
+    if (i >= 0) this.data.expenses[i] = exp; else this.data.expenses.push(exp);
+    const { error } = await sb.from('expenses').upsert(expenseToRow(exp));
+    if (error) {
+      if (prev) this.data.expenses[i] = prev; else this.data.expenses = this.data.expenses.filter((e) => e !== exp);
+      toast(t('save_failed') + ': ' + error.message);
+      throw error;
+    }
+  },
+  async deleteExpense(id) {
+    const prev = this.data.expenses;
+    this.data.expenses = prev.filter((e) => e.id !== id);
+    const { error } = await sb.from('expenses').delete().eq('id', id);
+    if (error) { this.data.expenses = prev; toast(t('save_failed')); throw error; }
+  },
+
+  async upsertTemplate(tp) {
+    tp.photo = await this._uploadFinancePhoto(tp.photo);
+    const i = this.data.expenseTemplates.findIndex((x) => x.id === tp.id);
+    const prev = i >= 0 ? this.data.expenseTemplates[i] : null;
+    if (i >= 0) this.data.expenseTemplates[i] = tp; else this.data.expenseTemplates.push(tp);
+    const { error } = await sb.from('expense_templates').upsert(templateToRow(tp));
+    if (error) {
+      if (prev) this.data.expenseTemplates[i] = prev;
+      else this.data.expenseTemplates = this.data.expenseTemplates.filter((x) => x !== tp);
+      toast(t('save_failed') + ': ' + error.message);
+      throw error;
+    }
+  },
+  async deleteTemplate(id) {
+    const prev = this.data.expenseTemplates;
+    this.data.expenseTemplates = prev.filter((x) => x.id !== id);
+    // Past expenses keep their name, amount and photo; only the link goes (DB: set null).
+    this.data.expenses.forEach((e) => { if (e.templateId === id) e.templateId = ''; });
+    const { error } = await sb.from('expense_templates').delete().eq('id', id);
+    if (error) { this.data.expenseTemplates = prev; toast(t('save_failed')); throw error; }
+  },
+
   // ---- vaccine catalog ----
   async upsertVaccine(vax) {
     const i = this.data.vaccineCatalog.findIndex((v) => v.id === vax.id);
@@ -824,6 +932,19 @@ export const store = {
     }
     if (appts.length) {
       const { error } = await sb.from('appointments').upsert(appts.map(apptToRow));
+      if (error) throw error;
+    }
+    // Finanzas (backups from before it existed simply have none). Templates go
+    // first because expenses.template_id references them. Skipped while the
+    // finance tables don't exist, so older setups can still restore.
+    const templates = data.expenseTemplates || [];
+    const expenses = data.expenses || [];
+    if (this.data.financeReady && templates.length) {
+      const { error } = await sb.from('expense_templates').upsert(templates.map(templateToRow));
+      if (error) throw error;
+    }
+    if (this.data.financeReady && expenses.length) {
+      const { error } = await sb.from('expenses').upsert(expenses.map(expenseToRow));
       if (error) throw error;
     }
   },

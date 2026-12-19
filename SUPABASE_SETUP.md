@@ -208,6 +208,19 @@ Turn kiosk mode on in **Settings → Entrance tablet**, where you also set the
 > **Guided Access** on iPad (Settings → Accessibility) or **screen pinning**
 > on Android. That stops someone from leaving the browser altogether.
 
+### Finances (`expenses` + `expense_templates` tables)
+
+The **Finances** tab adds up the price of every finished visit (income) and
+the expenses you record. Income needs nothing new — it reads the visits you
+already have. Expenses need two tables: run
+[`supabase/finanzas.sql`](supabase/finanzas.sql) once in **SQL Editor → New
+query → Run** (it is safe to run again).
+
+Until it runs, Finances still shows income and a notice asking for this step;
+the **Record expense** button stays off. Photos of frequent expenses go into
+the existing `dog-photos` bucket (folder `expenses/`), so no new bucket is
+needed.
+
 ## 4. Create the photo storage bucket
 
 1. Open **Storage** → **New bucket**.
