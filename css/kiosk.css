@@ -912,6 +912,24 @@ body.kiosk-on { overflow: hidden; }
   .kiosk-wiz__fields { gap: 12px; }
 }
 .kiosk-wiz__media--breed img { object-position: 50% 30%; }
+/* Videos keep their own 16:9 shape instead of being cropped into a wide
+   strip: on a tablet or PC that crop zoomed in and looked stretched. */
+/* (On a phone the strip already looks right, so this is tablet / PC only.) */
+@media (min-width: 561px) {
+  /* (as specific as the width:100% rule for [data-rise] blocks, and later) */
+  .kiosk-wiz__card > div.kiosk-wiz__media--video[data-rise] {
+    /* explicit width from the usual strip height; height follows the ratio */
+    width: min(100%, calc(clamp(170px, 30vh, 300px) * 16 / 9));
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+  .kiosk-wiz__card .kiosk-wiz__media--video video { object-position: 50% 50%; }
+}
+/* On a phone the last step's photo is a square. */
+@media (max-width: 560px) {
+  .kiosk-wiz__card > .kiosk-wiz__media--details { height: auto; aspect-ratio: 1 / 1; }
+  .kiosk-wiz__card .kiosk-wiz__media--details img { object-position: 50% 50%; }
+}
 .kiosk-wiz__media--details img { object-position: 45% 42%; }
 
 .kiosk-wiz__q {

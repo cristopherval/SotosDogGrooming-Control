@@ -186,7 +186,7 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
     if (!v) return `<div class="kiosk-wiz__ico" data-rise><i class="ti ti-${STEP_ICONS[step]}"></i></div>`;
     // Muted + playsinline is what lets phones autoplay it. With reduced motion
     // it stays on the still poster.
-    return `<div class="kiosk-wiz__media" data-rise>
+    return `<div class="kiosk-wiz__media kiosk-wiz__media--video" data-rise>
       <video src="${v}.mp4" poster="${v}.webp" muted loop playsinline disablepictureinpicture
              preload="auto" ${reducedMotion() ? '' : 'autoplay'} aria-hidden="true" tabindex="-1"></video>
     </div>`;
@@ -363,7 +363,6 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
       box.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' },
         { transform: 'translateX(-4px)' }, { transform: 'translateX(0)' }], { duration: 320, easing: 'ease-out' });
     }
-    card.querySelector('input')?.focus({ preventScroll: true });
   };
 
   const go = (dir) => {
@@ -381,6 +380,8 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
   };
 
   const show = (dir) => {
+    // Close the keyboard of the step we're leaving; the next box waits for a tap.
+    if (wiz.contains(document.activeElement)) document.activeElement.blur();
     const s = STEPS[step];
     const last = step === STEPS.length - 1;
     const at = step; // guards the delayed auto-advance on the breed step
@@ -422,9 +423,8 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
     if (s.mount) s.mount(card, () => { if (step === at) go(+1); });
     // Markup inserted by script doesn't always honour `autoplay`: nudge it.
     if (!reducedMotion()) card.querySelector('video')?.play().catch(() => {});
-    // Text steps open the keyboard straight away; the last step has several
-    // kinds of answer, so it waits for the customer to choose.
-    if (!last) card.querySelector('input')?.focus({ preventScroll: true });
+    // The keyboard never opens by itself: the customer taps the box when they
+    // are ready (it would otherwise cover the photo and the question).
   };
 
   const submit = async () => {
