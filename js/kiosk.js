@@ -320,7 +320,8 @@ function renderSearch(prefillArg = '') {
     // Enter on the tablet's on-screen keyboard searches too.
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
     $('#kBack', el).onclick = renderWelcome;
-    input.focus();
+    // Mouse and keyboard only: on a touch screen the keyboard waits for a tap.
+    if (matchMedia('(pointer: fine)').matches) input.focus();
     if (prefill) go();
   });
 }

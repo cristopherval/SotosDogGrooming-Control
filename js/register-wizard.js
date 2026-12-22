@@ -207,7 +207,7 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
     {
       html: () => `
         ${question('name', t('k_q_dog'))}
-        <div data-rise>${input('wName', reg.name, `autocapitalize="words" enterkeyhint="next" placeholder="${escapeHtml(t('k_q_dog_ph'))}"`)}</div>`,
+        <div data-rise>${input('wName', reg.name, `autocapitalize="words" enterkeyhint="go" placeholder="${escapeHtml(t('k_q_dog_ph'))}"`)}</div>`,
       read: (c) => { reg.name = $('#wName', c).value.trim(); },
       check: () => (reg.name ? '' : t('k_required_name')),
     },
@@ -218,7 +218,7 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
           <label class="kiosk-field"><span class="kiosk-field__lbl">${escapeHtml(t('owner_first'))}</span>
             ${input('wOwnerF', reg.ownerFirst, 'autocapitalize="words" autocomplete="given-name" enterkeyhint="next"')}</label>
           <label class="kiosk-field"><span class="kiosk-field__lbl">${escapeHtml(t('owner_last'))}</span>
-            ${input('wOwnerL', reg.ownerLast, 'autocapitalize="words" autocomplete="family-name" enterkeyhint="next"')}</label>
+            ${input('wOwnerL', reg.ownerLast, 'autocapitalize="words" autocomplete="family-name" enterkeyhint="go"')}</label>
         </div>`,
       read: (c) => {
         reg.ownerFirst = $('#wOwnerF', c).value.trim();
@@ -229,7 +229,7 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
     {
       html: () => `
         ${question('phone', t('k_q_phone'), t('k_q_phone_sub', { dog: dogName() }))}
-        <div data-rise>${input('wPhone', reg.phone, 'type="tel" inputmode="numeric" autocomplete="tel-national" enterkeyhint="next" maxlength="14" placeholder="(555) 123-4567"')}</div>`,
+        <div data-rise>${input('wPhone', reg.phone, 'type="tel" inputmode="numeric" autocomplete="tel-national" enterkeyhint="go" maxlength="14" placeholder="(555) 123-4567"')}</div>`,
       read: (c) => { reg.phone = $('#wPhone', c).value.trim(); },
       // Optional, but if they type one it must be a whole US number.
       check: () => (!reg.phone || usDigits(reg.phone).length === 10 ? '' : t('k_phone_invalid')),
@@ -244,7 +244,7 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
         ${question('breed', t('k_q_breed', { dog: dogName() }), t('k_q_breed_sub'))}
         <div class="kiosk-wiz__search" data-rise>
           <i class="ti ti-search"></i>
-          ${input('wBreed', reg.breed, `autocapitalize="words" enterkeyhint="next" placeholder="${escapeHtml(t('k_breed_ph'))}"`)}
+          ${input('wBreed', reg.breed, `autocapitalize="words" enterkeyhint="go" placeholder="${escapeHtml(t('k_breed_ph'))}"`)}
         </div>
         <div class="kiosk-picks" id="wPicks" data-rise></div>`,
       read: (c) => { reg.breed = $('#wBreed', c).value.trim(); },
@@ -354,6 +354,24 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
 
   wiz.addEventListener('input', () => { touched = true; onActivity(); });
   wiz.addEventListener('pointerdown', onActivity);
+
+  // The keyboard opens only when the customer taps a box. Phones can move
+  // focus into a freshly shown step on their own (Android's keyboard "next"
+  // key, iOS restoring focus), so a box that gains focus without a tap on it,
+  // or without coming from another box of the same step, lets it go again.
+  let tapAt = -Infinity;
+  wiz.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('input, label')) tapAt = performance.now();
+  }, true);
+  wiz.addEventListener('keydown', (e) => { if (e.key === 'Tab') tapAt = performance.now(); }, true);
+  wiz.addEventListener('focusin', (e) => {
+    const box = e.target;
+    if (box.tagName !== 'INPUT') return;
+    const from = e.relatedTarget;
+    const sameStep = from?.tagName === 'INPUT' && from.closest('.kiosk-wiz__card') === box.closest('.kiosk-wiz__card');
+    if (sameStep || performance.now() - tapAt < 1500) return;
+    box.blur();
+  });
 
   const showError = (msg) => {
     const box = $('[data-err]', card);

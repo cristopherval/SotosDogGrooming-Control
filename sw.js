@@ -1,5 +1,5 @@
 // sw.js — minimal offline cache for the app shell
-const CACHE = 'sotos-v40';
+const CACHE = 'sotos-v41';
 const ASSETS = [
   './',
   './index.html',
