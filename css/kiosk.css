@@ -971,9 +971,44 @@ body.kiosk-on { overflow: hidden; }
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
 }
-/* On a phone the last step's photo is a full-width square. */
+/* Phones: a step never scrolls. The card fills the screen under the progress
+   bar and the step's picture takes whatever height is left over (and gives
+   it back when the keyboard opens), from a thin strip up to 300px. */
 @media (max-width: 560px) {
-  .kiosk-wiz__card > div.kiosk-wiz__media.kiosk-wiz__media--details[data-rise] { height: auto; aspect-ratio: 1 / 1; }
+  .kiosk-wiz__stage { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .kiosk-wiz__card { min-height: 0; }
+  .kiosk-wiz__card > * { flex-shrink: 0; }
+  .kiosk-wiz__card > div.kiosk-wiz__media[data-rise] {
+    flex: 1 1 0;
+    min-height: 40px;
+    max-height: 300px;
+    height: auto;
+    aspect-ratio: auto;
+  }
+  .kiosk-wiz__card > div.kiosk-wiz__media.kiosk-wiz__media--details[data-rise],
+  .kiosk-wiz__card > div.kiosk-wiz__media.kiosk-wiz__media--breed[data-rise] { height: auto; }
+}
+/* Phones: the last step holds three answers, so it runs a size smaller. */
+@media (max-width: 560px) {
+  .kiosk-wiz__card:has(.kiosk-wiz__fields) { gap: 8px; }
+  .kiosk-wiz__card:has(.kiosk-wiz__fields) .kiosk-wiz__q { font-size: 22px; }
+  .kiosk-wiz__fields { gap: 8px; }
+  .kiosk-wiz__fields .kiosk-field { gap: 4px; }
+  .kiosk-wiz__fields .kiosk-input--xl { min-height: 50px; padding-block: 8px; font-size: 18px; }
+  .kiosk-wiz__fields .kiosk-input { min-height: 48px; padding-block: 8px; }
+  .kiosk-wiz__fields .kiosk-pick { min-height: 38px; padding: 6px 14px; }
+  .kiosk-wiz__fields .kiosk-picks--sm { margin-top: 0; gap: 6px; }
+  .kiosk-wiz__fields .kiosk-sex__btn { min-height: 50px; }
+}
+/* Very short phones: the last step drops its picture to keep every answer
+   and the Finish button on screen. */
+@media (max-width: 560px) and (max-height: 620px) {
+  .kiosk-wiz__card > div.kiosk-wiz__media.kiosk-wiz__media--details[data-rise] { display: none; }
+  .kiosk-wiz__card:has(.kiosk-wiz__fields) .kiosk-wiz__q { font-size: 20px; }
+  .kiosk-wiz__card > div.kiosk-wiz__media[data-rise] { min-height: 36px; }
+  .kiosk-wiz__card { gap: 8px; padding: 14px; }
+  .kiosk-wiz__top { margin-bottom: 8px; }
+  .kiosk-wiz__q { font-size: 22px; }
 }
 
 .kiosk-wiz__q {
@@ -1500,4 +1535,13 @@ body.kiosk-on { overflow: hidden; }
   .kiosk-wiz__bar { transition: none; }
   .kiosk-love__big, .kiosk-love__ring { animation: none; opacity: 1; }
   .kiosk-love__ring { display: none; }
+}
+
+/* No pinch / double-tap zoom and no rubber-band bounce on a phone or tablet:
+   taps land straight away and the screen stays put. */
+body.kiosk-on, .kiosk {
+  touch-action: pan-x pan-y;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overscroll-behavior: none;
 }
