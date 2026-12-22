@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#2E9EC4" />
+  <title>Registra a tu perrito · Soto's Dog Grooming</title>
+  <link rel="icon" href="icons/favicon-48.png" type="image/png" sizes="48x48" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.0.0-beta21/dist/css/tabler.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.3.0/dist/tabler-icons.min.css" />
+  <link rel="stylesheet" href="css/kiosk.css" />
+</head>
+<body class="kiosk-on">
+  <!-- The customer's own phone, opened from the QR on the entrance tablet.
+       Same look and same questions as the tablet (js/register-wizard.js). -->
+  <div class="kiosk kiosk--page">
+    <header class="reg-brand">
+      <img src="icons/logo-192.png" alt="" width="40" height="40" />
+      <span>Soto's Dog Grooming</span>
+    </header>
+    <div id="regRoot" style="display:contents"></div>
+  </div>
+  <script type="module" src="js/registro.js"></script>
+</body>
+</html>

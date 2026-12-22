@@ -1,5 +1,5 @@
 // sw.js — minimal offline cache for the app shell
-const CACHE = 'sotos-v36';
+const CACHE = 'sotos-v37';
 const ASSETS = [
   './',
   './index.html',
@@ -24,6 +24,10 @@ const ASSETS = [
   './js/print.js',
   './js/kiosk.js',
   './js/finance.js',
+  './js/register-wizard.js',
+  './js/registro.js',
+  './registro.html',
+  './vendor/qrcode-generator.js',
   './vendor/heic2any.min.js',
   './manifest.webmanifest',
   './icons/icon.svg',

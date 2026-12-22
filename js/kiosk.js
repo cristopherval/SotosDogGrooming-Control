@@ -16,6 +16,7 @@
 import { store, normalizePhotos, firstPhoto } from './store.js';
 import { t } from './i18n.js';
 import { $, $$, escapeHtml, fmtDate, addMonths, todayISO } from './utils.js';
+import { mountRegisterWizard } from './register-wizard.js';
 import { CARE_OPTIONS, careLabels, combLabel } from './dogs.js';
 import { dogVaccineStatus, statusMeta } from './vaccines.js';
 
@@ -32,6 +33,9 @@ const THANKS_MS = 6_000;
 
 let idleTimer = null;
 let onExit = null; // set by init(): hands control back to app.js
+// Set by a screen with something to lose (the registration). The home button
+// asks before leaving when it returns true. Cleared on every screen change.
+let leaveGuard = null;
 
 // ---------------- helpers ----------------
 
@@ -105,19 +109,124 @@ function buildShell() {
   el.innerHTML = `
     <div class="kiosk-bg" aria-hidden="true">${floatiesHTML()}</div>
     <button class="kiosk-exit" id="kioskExit" aria-hidden="true" tabindex="-1"></button>
+    <button class="kiosk-home" id="kHome" hidden aria-label="${escapeHtml(t('k_home'))}">
+      <i class="ti ti-home"></i>
+    </button>
+    <button class="kiosk-qr" id="kQr" aria-label="${escapeHtml(t('k_qr_title'))}">
+      <span class="kiosk-qr__code"><i class="ti ti-qrcode"></i><span id="kQrCode"></span></span>
+      <span class="kiosk-qr__txt">
+        <b>${escapeHtml(t('k_qr_title'))}</b>
+        <span>${escapeHtml(t('k_qr_sub'))}</span>
+      </span>
+    </button>
     <div id="kioskScreen" style="display:contents"></div>`;
   wireExit();
+  $('#kHome', el).onclick = goHome;
+  $('#kQr', el).onclick = openQrBig;
+  qrSVG().then((svg) => {
+    const box = $('#kQrCode', el);
+    if (box && svg) { box.innerHTML = svg; box.parentElement.classList.add('has-svg'); }
+  });
 }
 
 /** Swap the current kiosk screen and restart the idle countdown. */
 function screen(html, mount) {
   buildShell();
+  closeOverlays();
+  leaveGuard = null;
   const host = $('#kioskScreen');
   host.innerHTML = html;
   if (mount) mount(host);
   const scroller = host.querySelector('.kiosk__screen');
   if (scroller) scroller.scrollTop = 0;
+  // The welcome screen IS home: no house button there.
+  $('#kHome').hidden = !!host.querySelector('.kiosk-welcome');
+  // Lets the CSS place the QR dock to suit the screen (beside the questions).
+  root().dataset.screen = host.querySelector('.kiosk-wiz') ? 'wiz' : '';
   resetIdle();
+}
+
+// ---------------- Home button + QR ----------------
+
+/** The page a customer opens on their own phone (same site, no login). */
+function registerURL() {
+  return new URL('registro.html', location.href).href;
+}
+
+let qrCache = null;
+/** The registration link as an SVG QR code (the encoder loads on first use). */
+function qrSVG() {
+  if (!qrCache) {
+    qrCache = import('../vendor/qrcode-generator.js').then(({ default: qrcode }) => {
+      const qr = qrcode(0, 'M');
+      qr.addData(registerURL());
+      qr.make();
+      const n = qr.getModuleCount();
+      let d = '';
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+      }
+      // 2-module quiet zone inside the SVG; the white card around adds more.
+      return `<svg viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/>
+        <path d="${d}" fill="#14566F"/></svg>`;
+    }).catch((e) => { console.warn('QR unavailable', e); qrCache = null; return ''; });
+  }
+  return qrCache;
+}
+
+function closeOverlays() {
+  $$('.kiosk-overlay', root()).forEach((n) => n.remove());
+}
+
+/** A centred card over a dimmed kiosk. Tapping outside it closes it. */
+function openOverlay(html, mount) {
+  closeOverlays();
+  const box = document.createElement('div');
+  box.className = 'kiosk-overlay';
+  box.innerHTML = `<div class="kiosk-overlay__card" role="dialog" aria-modal="true">${html}</div>`;
+  root().appendChild(box);
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+  if (!still) {
+    box.firstElementChild.animate(
+      [{ opacity: 0, transform: 'translateY(18px) scale(.96)' }, { opacity: 1, transform: 'none' }],
+      { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+  }
+  const close = () => box.remove();
+  box.addEventListener('click', (e) => { if (e.target === box) close(); });
+  mount(box, close);
+}
+
+/** Home: straight there, unless the customer would lose what they typed. */
+function goHome() {
+  if (!leaveGuard || !leaveGuard()) { renderWelcome(); return; }
+  openOverlay(`
+    <div class="kiosk-overlay__ico kiosk-overlay__ico--warn"><i class="ti ti-alert-triangle"></i></div>
+    <h3 class="kiosk-overlay__title">${escapeHtml(t('k_leave_title'))}</h3>
+    <p class="kiosk-overlay__text">${escapeHtml(t('k_leave_body'))}</p>
+    <div class="kiosk-overlay__btns">
+      <button class="kiosk-btn kiosk-btn--primary" data-act="stay">${escapeHtml(t('k_leave_stay'))}</button>
+      <button class="kiosk-btn kiosk-btn--danger" data-act="go"><i class="ti ti-home"></i>${escapeHtml(t('k_leave_go'))}</button>
+    </div>`, (box, close) => {
+    $('[data-act="stay"]', box).onclick = close;
+    $('[data-act="go"]', box).onclick = renderWelcome; // screen() closes the overlay
+    $('[data-act="stay"]', box).focus();
+  });
+}
+
+/** The QR, big enough to scan from a step back. */
+function openQrBig() {
+  openOverlay(`
+    <h3 class="kiosk-overlay__title">${escapeHtml(t('k_qr_big'))}</h3>
+    <div class="kiosk-qrbig" id="kQrBig"></div>
+    <p class="kiosk-overlay__text">${escapeHtml(t('k_qr_big_sub'))}</p>
+    <div class="kiosk-overlay__btns">
+      <button class="kiosk-btn" data-act="close"><i class="ti ti-x"></i>${escapeHtml(t('k_close'))}</button>
+    </div>`, (box, close) => {
+    $('[data-act="close"]', box).onclick = close;
+    qrSVG().then((svg) => { const el = $('#kQrBig', box); if (el) el.innerHTML = svg; });
+  });
 }
 
 function resetIdle() {
@@ -440,130 +549,34 @@ function renderCard(dog) {
   });
 }
 
-// ---------------- 4. New dog form ----------------
+// ---------------- 4. New dog: step by step ----------------
 
 function renderForm() {
-  const field = (id, label, extra = '', optional = true) => `
-    <div class="kiosk-field">
-      <label class="kiosk-field__lbl" for="${id}">
-        ${escapeHtml(label)}${optional ? ` <span class="kiosk-field__opt">· ${escapeHtml(t('k_optional'))}</span>` : ''}
-      </label>
-      <input id="${id}" class="kiosk-input" ${extra} />
-    </div>`;
-
-  screen(`
-    <div class="kiosk__screen">
-      <div class="kiosk-head">
-        <h2 class="kiosk-title">${escapeHtml(t('k_form_title'))}</h2>
-      </div>
-
-      <div class="kiosk-form">
-        <div id="kErr" class="kiosk-error d-none"></div>
-
-        <div class="kiosk-form__section">${escapeHtml(t('k_form_owner'))}</div>
-        <div class="kiosk-grid">
-          ${field('kOwnerF', t('owner_first'), 'autocapitalize="words"')}
-          ${field('kOwnerL', t('owner_last'), 'autocapitalize="words"')}
-          ${field('kPhone', t('phone'), 'type="tel" inputmode="tel"')}
-        </div>
-
-        <div class="kiosk-form__section">${escapeHtml(t('k_form_dog'))}</div>
-        <div class="kiosk-grid">
-          ${field('kName', t('name'), 'autocapitalize="words"', false)}
-          ${field('kBreed', t('breed'), 'autocapitalize="words"')}
-          ${field('kColor', t('color'), 'autocapitalize="words"')}
-          <div class="kiosk-field">
-            <label class="kiosk-field__lbl" for="kSex">
-              ${escapeHtml(t('sex'))} <span class="kiosk-field__opt">· ${escapeHtml(t('k_optional'))}</span>
-            </label>
-            <select id="kSex" class="kiosk-select">
-              <option value="">${escapeHtml(t('select'))}</option>
-              <option value="Male">${escapeHtml(t('male'))}</option>
-              <option value="Female">${escapeHtml(t('female'))}</option>
-            </select>
-          </div>
-          ${field('kBday', t('birthday'), 'type="date"')}
-        </div>
-
-        <div class="kiosk-form__section">${escapeHtml(t('k_cut_request'))}</div>
-        <div class="kiosk-field">
-          <label class="kiosk-field__lbl" for="kCut">
-            <span class="kiosk-field__opt">${escapeHtml(t('k_optional'))}</span>
-          </label>
-          <textarea id="kCut" class="kiosk-textarea" placeholder="${escapeHtml(t('k_cut_request_ph'))}"></textarea>
-          <p class="kiosk-hint">${escapeHtml(t('k_cut_hint'))}</p>
-        </div>
-
-        <div class="kiosk-form__section">${escapeHtml(t('care_specs'))}</div>
-        <div class="kiosk-checks">
-          ${CARE_OPTIONS.map((o) => `
-            <label class="kiosk-check">
-              <input type="checkbox" data-care="${o.key}" />
-              <span>${escapeHtml(t(o.i18n))}</span>
-            </label>`).join('')}
-        </div>
-
-        <button class="kiosk-btn kiosk-btn--primary kiosk-btn--lg" id="kSend" style="margin-top:8px">
-          <i class="ti ti-send"></i>${escapeHtml(t('k_submit'))}
-        </button>
-      </div>
-
-      <div class="kiosk-foot">
-        <button class="kiosk-btn" id="kBack"><i class="ti ti-arrow-left"></i>${escapeHtml(t('k_back'))}</button>
-      </div>
-    </div>`, (el) => {
-    $('#kBack', el).onclick = renderWelcome;
-
-    const err = $('#kErr', el);
-    const send = $('#kSend', el);
-
-    send.onclick = async () => {
-      const name = $('#kName', el).value.trim();
-      if (!name) {
-        err.textContent = t('k_required_name');
-        err.classList.remove('d-none');
-        $('#kName', el).focus();
-        resetIdle();
-        return;
-      }
-      err.classList.add('d-none');
-      send.disabled = true;
-      send.innerHTML = `<i class="ti ti-loader-2"></i>${escapeHtml(t('k_sending'))}`;
-
-      const dog = {
-        id: store.uid('dog'),
-        name,
-        breed: $('#kBreed', el).value.trim(),
-        color: $('#kColor', el).value.trim(),
-        sex: $('#kSex', el).value,
-        birthday: $('#kBday', el).value,
-        ownerFirst: $('#kOwnerF', el).value.trim(),
-        ownerLast: $('#kOwnerL', el).value.trim(),
-        phone: $('#kPhone', el).value.trim(),
-        employeeId: '',
-        // Blades and combs stay empty on purpose: the groomer fills those in.
-        bladeHead: '', bladeBody: '', combHead: '', combBody: '',
-        care: Object.fromEntries(
-          $$('[data-care]', el).map((cb) => [cb.getAttribute('data-care'), cb.checked])),
-        cutRequest: $('#kCut', el).value.trim(),
-        price: '', notes: '',
-        photos: normalizePhotos(null),
-        vaccines: {},
-        pending: true, // waits for the shop to review it
-      };
-
-      try {
-        await store.upsertDog(dog);
-        renderThanks(dog.name);
-      } catch (e) {
-        console.error('Kiosk registration failed', e);
-        send.disabled = false;
-        send.innerHTML = `<i class="ti ti-send"></i>${escapeHtml(t('k_submit'))}`;
-        err.textContent = t('k_save_failed');
-        err.classList.remove('d-none');
-        resetIdle();
-      }
-    };
+  screen('', (host) => {
+    const wizard = mountRegisterWizard(host, {
+      terms: (field) => store.knownTerms(field),
+      save: async (reg) => {
+        await store.upsertDog({
+          id: store.uid('dog'),
+          ...reg,
+          employeeId: '',
+          // Blades, combs, care and the cut are filled in by the groomer
+          // after talking it through with the customer.
+          bladeHead: '', bladeBody: '', combHead: '', combBody: '',
+          care: Object.fromEntries(CARE_OPTIONS.map((o) => [o.key, false])),
+          cutRequest: '',
+          price: '', notes: '',
+          photos: normalizePhotos(null),
+          vaccines: {},
+          pending: true, // waits for the shop to review it
+        });
+      },
+      onDone: (reg) => renderThanks(reg.name),
+      onExit: renderWelcome,
+      onActivity: resetIdle,
+    });
+    // The home button asks before throwing away a half-filled registration.
+    leaveGuard = () => wizard.isDirty();
   });
 }
 

@@ -221,6 +221,22 @@ the **Record expense** button stays off. Photos of frequent expenses go into
 the existing `dog-photos` bucket (folder `expenses/`), so no new bucket is
 needed.
 
+### Register from the customer's phone (kiosk QR)
+
+The kiosk always shows a QR code (bottom-right). It opens `registro.html`,
+where a customer registers their dog from their own phone with the same
+questions as the tablet, without logging in. Run
+[`supabase/registro-qr.sql`](supabase/registro-qr.sql) once in **SQL Editor →
+New query → Run** (it is safe to run again).
+
+It gives the public page two functions and nothing else: one returns the
+breed and color names already in use (for the search), the other adds one dog
+with `pending = true`, so it waits in *"New dogs to review"* like a tablet
+registration. No dog, owner or phone can be read from that page, and one
+connection can register at most 6 dogs per hour. Until the SQL runs, the
+phone page shows "We could not send it" on the last step; the tablet itself
+keeps working.
+
 ## 4. Create the photo storage bucket
 
 1. Open **Storage** → **New bucket**.

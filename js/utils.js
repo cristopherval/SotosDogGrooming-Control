@@ -20,6 +20,50 @@ export function normText(s = '') {
     .toLowerCase().trim();
 }
 
+/**
+ * Identity of a breed / color, so "Golden  retriever", "golden retriever " and
+ * "Golden-Retriever" are the same thing: accents, case, hyphens and extra
+ * spaces don't count.
+ */
+export function termKey(s = '') {
+  return normText(s).replace(/[-_.]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Clean spelling for a brand-new breed / color: "  GOLDEN   retriever" -> "Golden Retriever". */
+export function tidyTerm(s = '') {
+  return String(s).replace(/\s+/g, ' ').trim().toLowerCase()
+    .replace(/(^|[\s-])(\p{L})/gu, (m, sep, ch) => sep + ch.toUpperCase());
+}
+
+/**
+ * Group free-text values into one entry per termKey, each spelled the way it
+ * is used most. `entries` is a list of [value, count]. Most used first.
+ * → [{ key, label, count }]
+ */
+export function groupTerms(entries) {
+  const groups = new Map();
+  entries.forEach(([value, n = 1]) => {
+    const raw = String(value || '').trim();
+    const key = termKey(raw);
+    if (!key) return;
+    if (!groups.has(key)) groups.set(key, { key, count: 0, spellings: new Map() });
+    const g = groups.get(key);
+    g.count += n;
+    g.spellings.set(raw, (g.spellings.get(raw) || 0) + n);
+  });
+  return [...groups.values()]
+    .map((g) => ({ key: g.key, count: g.count, label: [...g.spellings].sort((a, b) => b[1] - a[1])[0][0] }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+}
+
+/** The spelling to store: the known one if it is the same term, else a tidy new one. */
+export function canonicalFrom(known, raw) {
+  const key = termKey(raw);
+  if (!key) return '';
+  const hit = known.find((x) => x.key === key);
+  return hit ? hit.label : tidyTerm(raw);
+}
+
 export function initials(name = '') {
   return name.trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || '?';
 }

@@ -4,7 +4,7 @@ import { t, getLang } from './i18n.js';
 import {
   $, $$, openModal, closeModal, confirmDialog, chooseDialog, toast, escapeHtml, initials,
   readImageResized, optionsFrom, waLink, smsLink, telLink, fmtDate, fmtTime, durationLabel, todayISO, openLightbox, money,
-  cleanPhone, normText,
+  cleanPhone, normText, termKey,
 } from './utils.js';
 import {
   dogVaccineStatus, statusMeta, renderVaccineChecklist, bindVaccineChecklist,
@@ -320,8 +320,9 @@ function filteredDogs() {
         const owner = `${d.ownerFirst || ''} ${d.ownerLast || ''}`.toLowerCase();
         if (!(`${d.name}`.toLowerCase().includes(q) || owner.includes(q))) return false;
       }
-      if (filters.breed && d.breed !== filters.breed) return false;
-      if (filters.color && d.color !== filters.color) return false;
+      // Filter values are term keys, so "Aussie" and "aussie " count as one breed.
+      if (filters.breed && termKey(d.breed) !== filters.breed) return false;
+      if (filters.color && termKey(d.color) !== filters.color) return false;
       if (filters.sex && d.sex !== filters.sex) return false;
       if (filters.status && dogVaccineStatus(d) !== filters.status) return false;
       return true;
@@ -383,8 +384,11 @@ function sortDogs(list) {
 
 /** Populate breed/color filter dropdowns from existing data. */
 function syncFilterOptions() {
-  const breeds = [...new Set(store.data.dogs.map((d) => d.breed).filter(Boolean))].sort();
-  const colors = [...new Set(store.data.dogs.map((d) => d.color).filter(Boolean))].sort();
+  const terms = (field) => store.knownTerms(field)
+    .map((x) => ({ value: x.key, label: x.label }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  const breeds = terms('breed');
+  const colors = terms('color');
   const fBreed = $('#fBreed'), fColor = $('#fColor');
   if (fBreed) fBreed.innerHTML = `<option value="">${escapeHtml(t('all'))}</option>` + optionsFrom(breeds, filters.breed);
   if (fColor) fColor.innerHTML = `<option value="">${escapeHtml(t('all'))}</option>` + optionsFrom(colors, filters.color);
@@ -483,10 +487,12 @@ export function openDogForm(id) {
       </div>
       <div class="form-row">
         <div class="field"><label class="form-label">${escapeHtml(t('breed'))}</label>
-          <input id="dBreed" class="form-control" value="${d ? escapeHtml(d.breed || '') : ''}" /></div>
+          <input id="dBreed" class="form-control" list="dBreedList" autocomplete="off" value="${d ? escapeHtml(d.breed || '') : ''}" /></div>
         <div class="field"><label class="form-label">${escapeHtml(t('color'))}</label>
-          <input id="dColor" class="form-control" value="${d ? escapeHtml(d.color || '') : ''}" /></div>
+          <input id="dColor" class="form-control" list="dColorList" autocomplete="off" value="${d ? escapeHtml(d.color || '') : ''}" /></div>
       </div>
+      <datalist id="dBreedList">${store.knownTerms('breed').map((x) => `<option value="${escapeHtml(x.label)}"></option>`).join('')}</datalist>
+      <datalist id="dColorList">${store.knownTerms('color').map((x) => `<option value="${escapeHtml(x.label)}"></option>`).join('')}</datalist>
       <div class="form-row">
         <div class="field"><label class="form-label">${escapeHtml(t('sex'))}</label>
           <select id="dSex" class="form-select">${sexOpts}</select></div>

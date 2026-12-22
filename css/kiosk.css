@@ -685,6 +685,388 @@ body.kiosk-on { overflow: hidden; }
   font-size: clamp(14px, 2vmin, 18px);
 }
 
+/* ---------------- New-dog wizard ----------------
+   One question per card. The cards slide in and out from js (Web Animations
+   API, so a fast tap can interrupt them); the CSS only lays them out. */
+
+.kiosk-wiz > * { max-width: 780px; }
+
+.kiosk-wiz__top { margin-bottom: clamp(12px, 2.4vmin, 26px); }
+.kiosk-wiz__meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.kiosk-wiz__label {
+  font-size: clamp(12px, 1.8vmin, 17px);
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--k-teal-deep);
+}
+.kiosk-wiz__count {
+  font-size: clamp(13px, 1.8vmin, 17px);
+  font-weight: 700;
+  color: var(--k-muted);
+  font-variant-numeric: tabular-nums;
+}
+.kiosk-wiz__track {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(46, 158, 196, .14);
+  overflow: hidden;
+}
+.kiosk-wiz__bar {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--k-teal), var(--k-sky) 70%, var(--k-pink));
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform .55s cubic-bezier(.2, .8, .2, 1);
+}
+
+/* Both the leaving and the arriving card sit in the same grid cell, so they
+   overlap during the slide without absolute positioning. */
+.kiosk-wiz__stage { display: grid; margin-block: auto; }
+.kiosk-wiz__stage > * { grid-area: 1 / 1; min-width: 0; }
+
+.kiosk-wiz__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: clamp(12px, 2vmin, 20px);
+}
+.kiosk-wiz__card.is-leaving { pointer-events: none; }
+.kiosk-wiz__card > * { max-width: 100%; }
+
+.kiosk-wiz__ico {
+  width: clamp(62px, 10vmin, 96px);
+  height: clamp(62px, 10vmin, 96px);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, var(--k-sky), var(--k-teal) 55%, var(--k-teal-deep));
+  color: var(--k-white);
+  font-size: clamp(30px, 5vmin, 48px);
+  box-shadow: 0 12px 28px rgba(27, 110, 142, .3);
+}
+.kiosk-wiz__q {
+  font-size: clamp(25px, 4.4vmin, 46px);
+  font-weight: 900;
+  line-height: 1.12;
+  letter-spacing: -.015em;
+  margin: 0;
+  color: var(--k-teal-deep);
+  max-width: 22ch;
+  text-wrap: balance;
+}
+.kiosk-wiz__sub {
+  margin: -4px 0 0;
+  color: var(--k-muted);
+  font-size: clamp(14px, 2.1vmin, 20px);
+  max-width: 40ch;
+}
+.kiosk-wiz__card > div[data-rise]:not(.kiosk-wiz__ico) { width: 100%; }
+
+.kiosk-input--xl {
+  min-height: 72px;
+  font-size: clamp(20px, 3vmin, 30px);
+  font-weight: 700;
+  text-align: center;
+  border-radius: 20px;
+  transition: border-color .18s, box-shadow .18s;
+}
+.kiosk-input--xl::placeholder { color: #aab4c0; font-weight: 600; }
+.kiosk-input--xl:focus { box-shadow: 0 0 0 5px rgba(46, 158, 196, .16); }
+
+.kiosk-wiz__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 14px;
+  text-align: left;
+}
+.kiosk-wiz__pair .kiosk-input--xl,
+.kiosk-wiz__fields .kiosk-input--xl,
+.kiosk-wiz__search .kiosk-input--xl { text-align: left; }
+
+.kiosk-wiz__search { position: relative; }
+.kiosk-wiz__search > i {
+  position: absolute;
+  left: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 26px;
+  color: var(--k-teal);
+  pointer-events: none;
+}
+.kiosk-wiz__search .kiosk-input--xl { padding-left: 62px; }
+
+.kiosk-picks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  max-height: min(34vh, 300px);
+  overflow-y: auto;
+  padding: 4px;
+}
+.kiosk-picks--sm { justify-content: flex-start; max-height: none; padding: 0; margin-top: 4px; }
+.kiosk-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 54px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 2px solid var(--k-line);
+  background: var(--k-white);
+  color: var(--k-ink);
+  font-size: clamp(15px, 2.1vmin, 19px);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color .18s, border-color .18s, color .18s, box-shadow .18s, transform .12s;
+}
+.kiosk-picks--sm .kiosk-pick { min-height: 44px; padding: 6px 16px; font-size: clamp(14px, 1.9vmin, 17px); }
+.kiosk-pick:active { transform: scale(.95); }
+.kiosk-pick.is-on {
+  background: var(--k-teal);
+  border-color: var(--k-teal);
+  color: var(--k-white);
+  box-shadow: 0 6px 16px rgba(46, 158, 196, .35);
+}
+.kiosk-pick--add { border-style: dashed; border-color: var(--k-pink); color: var(--k-pink-deep); background: var(--k-pink-soft); }
+.kiosk-pick--add.is-on { background: var(--k-pink); border-color: var(--k-pink); color: var(--k-white); }
+
+.kiosk-wiz__fields {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(14px, 2.2vmin, 22px);
+  width: 100%;
+  text-align: left;
+}
+
+.kiosk-sex { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.kiosk-sex__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 72px;
+  border-radius: 20px;
+  border: 2px solid var(--k-line);
+  background: var(--k-white);
+  color: var(--k-ink);
+  font-size: clamp(17px, 2.5vmin, 23px);
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color .18s, border-color .18s, color .18s, transform .12s;
+}
+.kiosk-sex__btn i { font-size: 1.5em; color: var(--k-teal); transition: color .18s; }
+.kiosk-sex__btn--female i { color: var(--k-pink); }
+.kiosk-sex__btn:active { transform: scale(.97); }
+.kiosk-sex__btn--male.is-on { background: var(--k-teal); border-color: var(--k-teal); color: var(--k-white); }
+.kiosk-sex__btn--female.is-on { background: var(--k-pink); border-color: var(--k-pink); color: var(--k-white); }
+.kiosk-sex__btn.is-on i { color: var(--k-white); }
+
+.kiosk-wiz .kiosk-error { width: 100%; }
+.kiosk-wiz__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+  margin-top: clamp(4px, 1vmin, 10px);
+}
+.kiosk-wiz__actions [data-act="back"] { margin-right: auto; }
+.kiosk-wiz__actions [data-act="back"][hidden] { display: inline-flex; visibility: hidden; }
+.kiosk-wiz__actions [data-act="next"] { min-width: 180px; }
+.kiosk-btn--ghost { border-color: transparent; background: transparent; color: var(--k-muted); }
+
+.kiosk-spin { animation: kiosk-spin 1s linear infinite; }
+@keyframes kiosk-spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 560px) {
+  .kiosk-wiz__actions { gap: 8px; }
+  .kiosk-wiz__actions .kiosk-btn { padding-inline: 16px; gap: 8px; }
+  .kiosk-wiz__actions [data-act="next"] { min-width: 0; flex: 1; }
+  /* On a phone the keyboard takes the bottom half: keep the question up top. */
+  .kiosk-wiz__stage { margin-block: 0 auto; }
+}
+
+/* ---------------- Home button + QR dock ----------------
+   Both float over every screen. The screens keep room for them (padding)
+   so nothing ever sits underneath: the house top-left, the QR bottom-right. */
+
+.kiosk { --k-home-space: 72px; --k-qr-space: 128px; }
+.kiosk__screen:not(.kiosk-welcome) { padding-top: calc(clamp(14px, 3vmin, 40px) + var(--k-home-space)); }
+.kiosk__screen { padding-bottom: calc(clamp(14px, 3vmin, 40px) + var(--k-qr-space)); }
+
+.kiosk-home {
+  position: absolute;
+  top: clamp(12px, 2.4vmin, 28px);
+  left: clamp(12px, 2.4vmin, 28px);
+  z-index: 4;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, .95);
+  background: rgba(255, 255, 255, .86);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: var(--k-teal-deep);
+  font-size: 30px;
+  box-shadow: 0 10px 24px rgba(27, 110, 142, .16);
+  cursor: pointer;
+  transition: transform .12s;
+}
+.kiosk-home[hidden] { display: none; }
+.kiosk-home:active { transform: scale(.92); }
+
+.kiosk-qr {
+  position: absolute;
+  right: clamp(12px, 2.4vmin, 28px);
+  bottom: clamp(12px, 2.4vmin, 28px);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 18px 10px 10px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, .95);
+  background: rgba(255, 255, 255, .9);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 14px 32px rgba(27, 110, 142, .18);
+  text-align: left;
+  cursor: pointer;
+  transition: transform .12s;
+}
+.kiosk-qr:active { transform: scale(.96); }
+.kiosk-qr__code {
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--k-teal);
+  font-size: 44px;
+  overflow: hidden;
+}
+.kiosk-qr__code > span { display: none; width: 100%; height: 100%; }
+.kiosk-qr__code.has-svg > span { display: block; }
+.kiosk-qr__code.has-svg > i { display: none; }
+.kiosk-qr__code svg { width: 100%; height: 100%; display: block; }
+.kiosk-qr__txt { display: flex; flex-direction: column; gap: 2px; max-width: 15ch; }
+.kiosk-qr__txt b { font-size: clamp(14px, 1.9vmin, 17px); font-weight: 900; color: var(--k-teal-deep); line-height: 1.2; }
+.kiosk-qr__txt span { font-size: clamp(12px, 1.6vmin, 15px); color: var(--k-muted); line-height: 1.25; }
+
+/* Wide landscape tablet: the registration column is narrow, so the house and
+   a vertical QR fit in the side margins and the questions get the full height. */
+@media (min-width: 1160px) and (orientation: landscape) {
+  .kiosk[data-screen="wiz"] .kiosk-wiz { --k-qr-space: 0px; --k-home-space: 0px; }
+  .kiosk[data-screen="wiz"] .kiosk-qr {
+    flex-direction: column;
+    width: 158px;
+    padding: 12px 12px 14px;
+    gap: 8px;
+    text-align: center;
+  }
+  .kiosk[data-screen="wiz"] .kiosk-qr__code { width: 124px; height: 124px; }
+  .kiosk[data-screen="wiz"] .kiosk-qr__txt { align-items: center; }
+}
+
+/* Phone-sized screen: just a small button that opens the big QR. */
+@media (max-width: 600px) {
+  .kiosk { --k-qr-space: 70px; }
+  .kiosk-qr { padding: 6px 14px 6px 6px; border-radius: 999px; gap: 8px; }
+  .kiosk-qr__code { width: 44px; height: 44px; border-radius: 50%; font-size: 26px; }
+  .kiosk-qr__code.has-svg > span { display: none; }
+  .kiosk-qr__code.has-svg > i { display: block; }
+  .kiosk-qr__txt span { display: none; }
+}
+
+/* ---------------- registro.html (the customer's own phone) ---------------- */
+
+.kiosk--page { --k-home-space: 0px; --k-qr-space: 0px; }
+.reg-brand {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: max(12px, env(safe-area-inset-top)) 16px 0;
+  font-weight: 900;
+  font-size: 17px;
+  color: var(--k-teal-deep);
+}
+.reg-brand img { width: 40px; height: 40px; border-radius: 50%; background: #fff; box-shadow: 0 4px 12px rgba(27, 110, 142, .18); }
+
+/* ---------------- Overlays (leave? / big QR) ---------------- */
+
+.kiosk-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2050;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(16, 40, 54, .42);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.kiosk-overlay__card {
+  width: min(560px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: clamp(22px, 4vmin, 40px);
+  border-radius: 28px;
+  background: #fff;
+  box-shadow: 0 30px 70px rgba(16, 40, 54, .3);
+}
+.kiosk-overlay__ico {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 40px;
+}
+.kiosk-overlay__ico--warn { background: var(--k-pink-soft); color: var(--k-pink-deep); }
+.kiosk-overlay__title {
+  margin: 0;
+  font-size: clamp(22px, 3.4vmin, 32px);
+  font-weight: 900;
+  line-height: 1.15;
+  color: var(--k-teal-deep);
+  text-wrap: balance;
+}
+.kiosk-overlay__text { margin: 0; color: var(--k-muted); font-size: clamp(15px, 2.1vmin, 19px); max-width: 38ch; }
+.kiosk-overlay__btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 6px; width: 100%; }
+.kiosk-overlay__btns .kiosk-btn { flex: 1 1 180px; }
+.kiosk-btn--danger { border-color: var(--k-pink); color: var(--k-pink-deep); background: #fff; }
+
+.kiosk-qrbig {
+  width: min(360px, 70vmin);
+  aspect-ratio: 1;
+  padding: 10px;
+  border-radius: 20px;
+  background: #fff;
+  border: 2px solid var(--k-line);
+}
+.kiosk-qrbig svg { width: 100%; height: 100%; display: block; }
+
 /* ---------------- Thank you ---------------- */
 
 .kiosk-thanks { gap: clamp(10px, 2vmin, 20px); }
@@ -804,4 +1186,5 @@ body.kiosk-on { overflow: hidden; }
   .kiosk-hero,
   .kiosk-thanks__ico { animation: none; }
   .kiosk-float { display: none; }
+  .kiosk-wiz__bar { transition: none; }
 }

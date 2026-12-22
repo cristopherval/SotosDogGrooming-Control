@@ -10,7 +10,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { t } from './i18n.js';
-import { toast, normalizePhone } from './utils.js';
+import { toast, normalizePhone, groupTerms, canonicalFrom } from './utils.js';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
@@ -407,10 +407,27 @@ export const store = {
     dog.photos = photos;
   },
 
+  // ---- breeds / colors (free text, de-duplicated) ----
+  /**
+   * The distinct values of a dog field ('breed' or 'color'), one per termKey,
+   * each spelled the way most dogs have it. Most used first.
+   */
+  knownTerms(field, excludeId = '') {
+    return groupTerms(this.data.dogs.filter((d) => d.id !== excludeId).map((d) => [d[field], 1]));
+  },
+  /** The spelling to store: the existing one if it's the same term, else a tidy new one. */
+  canonicalTerm(field, raw, excludeId = '') {
+    return canonicalFrom(this.knownTerms(field, excludeId), raw);
+  },
+
   // ---- dogs ----
   getDog(id) { return this.data.dogs.find((d) => d.id === id); },
   async upsertDog(dog) {
     dog.updatedAt = new Date().toISOString(); // any save counts as a modification
+    // One spelling per breed / color, whoever typed it (kiosk or dog form):
+    // "aussie " and "Aussie" must not become two breeds in the filters.
+    dog.breed = this.canonicalTerm('breed', dog.breed, dog.id);
+    dog.color = this.canonicalTerm('color', dog.color, dog.id);
     // Derive the owner projection HERE, not in the callers. Every save site
     // builds a fresh dog object literal (the dog form, the kiosk form), so a
     // caller that forgot to carry the owner fields over would otherwise write
