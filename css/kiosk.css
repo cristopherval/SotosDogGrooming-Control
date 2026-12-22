@@ -538,6 +538,136 @@ body.kiosk-on { overflow: hidden; }
   flex-shrink: 0;
 }
 .kiosk-card__pic--empty { display: grid; place-items: center; color: var(--k-sky); font-size: clamp(42px, 8vmin, 70px); }
+
+/* With photos: a big gallery, the name under it (or beside it on a wide screen). */
+.kiosk-card__hero--photos { flex-direction: column; align-items: stretch; }
+@media (min-width: 900px) and (orientation: landscape) {
+  .kiosk-card__hero--photos { flex-direction: row; align-items: center; }
+  .kiosk-card__hero--photos .kiosk-gallery { flex: 0 0 58%; }
+}
+.kiosk-gallery { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.kiosk-gallery__main {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: clamp(240px, 48vh, 520px);
+  padding: 0;
+  border: 4px solid var(--k-white);
+  border-radius: 26px;
+  overflow: hidden;
+  background: var(--k-sky-soft);
+  box-shadow: 0 14px 34px rgba(27, 110, 142, .2);
+  cursor: zoom-in;
+  transition: transform .12s;
+}
+.kiosk-gallery__main:active { transform: scale(.985); }
+/* The whole photo is shown (contain); a blurred copy fills the sides. */
+.kiosk-gallery__blur {
+  position: absolute;
+  inset: -20px;
+  width: calc(100% + 40px);
+  height: calc(100% + 40px);
+  object-fit: cover;
+  filter: blur(22px) saturate(120%);
+  opacity: .55;
+}
+.kiosk-gallery__img { position: relative; width: 100%; height: 100%; object-fit: contain; display: block; }
+.kiosk-gallery__zoom,
+.kiosk-gallery__count {
+  position: absolute;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(20, 40, 52, .55);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  font-weight: 800;
+  font-size: 15px;
+}
+.kiosk-gallery__zoom { right: 12px; font-size: 22px; padding: 0; }
+.kiosk-gallery__count { left: 12px; font-variant-numeric: tabular-nums; }
+.kiosk-gallery__thumbs {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 4px 2px 6px;
+  scrollbar-width: thin;
+}
+.kiosk-gallery__thumb {
+  flex: 0 0 auto;
+  width: clamp(64px, 9vmin, 92px);
+  height: clamp(64px, 9vmin, 92px);
+  padding: 0;
+  border-radius: 16px;
+  border: 3px solid var(--k-white);
+  overflow: hidden;
+  background: var(--k-sky-soft);
+  box-shadow: 0 4px 12px rgba(27, 110, 142, .14);
+  cursor: pointer;
+  opacity: .72;
+  transition: opacity .18s, border-color .18s, transform .12s;
+}
+.kiosk-gallery__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.kiosk-gallery__thumb.is-on { opacity: 1; border-color: var(--k-teal); }
+.kiosk-gallery__thumb:active { transform: scale(.94); }
+
+/* Full-screen photo viewer */
+.kiosk-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 2070;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 18, 24, .92);
+  touch-action: pan-y;
+}
+.kiosk-viewer__img {
+  max-width: 94vw;
+  max-height: 86vh;
+  border-radius: 14px;
+  object-fit: contain;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .5);
+  -webkit-user-drag: none;
+}
+.kiosk-viewer__close,
+.kiosk-viewer__nav {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(255, 255, 255, .16);
+  color: #fff;
+  font-size: 32px;
+  cursor: pointer;
+  transition: background-color .18s, transform .12s;
+}
+.kiosk-viewer__close:active,
+.kiosk-viewer__nav:active { transform: scale(.92); background: rgba(255, 255, 255, .3); }
+.kiosk-viewer__close { top: max(16px, env(safe-area-inset-top)); right: 16px; }
+.kiosk-viewer__nav { top: 50%; margin-top: -32px; }
+.kiosk-viewer__nav--prev { left: 16px; }
+.kiosk-viewer__nav--next { right: 16px; }
+.kiosk-viewer__count {
+  position: absolute;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .16);
+  color: #fff;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
 .kiosk-card__name {
   font-size: clamp(27px, 5vmin, 50px);
   font-weight: 900;
@@ -753,6 +883,37 @@ body.kiosk-on { overflow: hidden; }
   font-size: clamp(30px, 5vmin, 48px);
   box-shadow: 0 12px 28px rgba(27, 110, 142, .3);
 }
+/* A step's looping video: a wide rounded window, cropped from the middle so
+   the dog's face stays in frame whatever the screen shape. */
+.kiosk-wiz__card > .kiosk-wiz__media {
+  width: 100%;
+  height: clamp(170px, 30vh, 300px);
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--k-sky-soft);
+  box-shadow: 0 14px 30px rgba(27, 110, 142, .2);
+}
+.kiosk-wiz__media video,
+.kiosk-wiz__media img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: 50% 38%;
+  pointer-events: none;
+}
+/* The last step already holds three answers: a shorter strip keeps it on one
+   screen. The cocker's face sits left of centre in its photo. */
+.kiosk-wiz__card > .kiosk-wiz__media--details,
+.kiosk-wiz__card > .kiosk-wiz__media--breed { height: clamp(100px, 13vh, 170px); }
+/* Short screens (a tablet on its side): tighter spacing inside the card. */
+@media (max-height: 880px) {
+  .kiosk-wiz__card { gap: 10px; }
+  .kiosk-wiz__fields { gap: 12px; }
+}
+.kiosk-wiz__media--breed img { object-position: 50% 30%; }
+.kiosk-wiz__media--details img { object-position: 45% 42%; }
+
 .kiosk-wiz__q {
   font-size: clamp(25px, 4.4vmin, 46px);
   font-weight: 900;
@@ -1007,6 +1168,33 @@ body.kiosk-on { overflow: hidden; }
   color: var(--k-teal-deep);
 }
 .reg-brand img { width: 40px; height: 40px; border-radius: 50%; background: #fff; box-shadow: 0 4px 12px rgba(27, 110, 142, .18); }
+.reg-brand { justify-content: flex-start; }
+.reg-brand > span { flex: 1; min-width: 0; }
+
+/* EN / ES: a two-option pill, the active one filled. */
+.reg-lang {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .85);
+  border: 1px solid var(--k-line);
+  box-shadow: 0 4px 12px rgba(27, 110, 142, .12);
+}
+.reg-lang button {
+  min-width: 46px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--k-muted);
+  font-weight: 900;
+  font-size: 14px;
+  letter-spacing: .04em;
+  cursor: pointer;
+  transition: background-color .18s, color .18s;
+}
+.reg-lang button[aria-pressed="true"] { background: var(--k-teal); color: var(--k-white); }
 
 /* ---------------- Overlays (leave? / big QR) ---------------- */
 
@@ -1066,6 +1254,67 @@ body.kiosk-on { overflow: hidden; }
   border: 2px solid var(--k-line);
 }
 .kiosk-qrbig svg { width: 100%; height: 100%; display: block; }
+
+/* ---------------- "Dog registered!" heart alert ---------------- */
+
+.kiosk-love { z-index: 2060; }
+.kiosk-love__card { width: min(440px, 100%); padding-top: clamp(18px, 3vmin, 30px); }
+.kiosk-love__heart {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  display: grid;
+  place-items: center;
+}
+.kiosk-love__big {
+  width: 118px;
+  height: 118px;
+  filter: drop-shadow(0 12px 22px rgba(206, 61, 123, .38));
+  animation:
+    kiosk-love-pop .6s cubic-bezier(.2, 1.5, .4, 1) both,
+    kiosk-love-beat 1.2s ease-in-out .75s infinite;
+}
+@keyframes kiosk-love-pop {
+  0%   { transform: scale(0) rotate(-18deg); opacity: 0; }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+/* lub-dub */
+@keyframes kiosk-love-beat {
+  0%, 100% { transform: scale(1); }
+  14%      { transform: scale(1.13); }
+  28%      { transform: scale(1); }
+  42%      { transform: scale(1.07); }
+  56%      { transform: scale(1); }
+}
+.kiosk-love__ring {
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  border: 3px solid var(--k-pink);
+  opacity: 0;
+  animation: kiosk-love-ring .9s ease-out .15s both;
+}
+@keyframes kiosk-love-ring {
+  0%   { transform: scale(.4); opacity: .7; }
+  100% { transform: scale(1.7); opacity: 0; }
+}
+.kiosk-love__spark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  fill: var(--k-pink);
+  opacity: 0;
+  animation: kiosk-love-spark .95s cubic-bezier(.2, .8, .3, 1) calc(.18s + var(--d)) both;
+}
+.kiosk-love__spark:nth-of-type(3n) { fill: var(--k-sky); }
+@keyframes kiosk-love-spark {
+  0%   { transform: translate(0, 0) scale(.2); opacity: 0; }
+  25%  { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(var(--s)); opacity: 0; }
+}
 
 /* ---------------- Thank you ---------------- */
 
@@ -1187,4 +1436,6 @@ body.kiosk-on { overflow: hidden; }
   .kiosk-thanks__ico { animation: none; }
   .kiosk-float { display: none; }
   .kiosk-wiz__bar { transition: none; }
+  .kiosk-love__big, .kiosk-love__ring { animation: none; opacity: 1; }
+  .kiosk-love__ring { display: none; }
 }

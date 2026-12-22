@@ -176,7 +176,7 @@ function qrSVG() {
 }
 
 function closeOverlays() {
-  $$('.kiosk-overlay', root()).forEach((n) => n.remove());
+  $$('.kiosk-overlay, .kiosk-viewer', root()).forEach((n) => n.remove());
 }
 
 /** A centred card over a dimmed kiosk. Tapping outside it closes it. */
@@ -466,8 +466,110 @@ function vaccinesHTML(dog) {
     </div>`;
 }
 
+// ---- Photos on the card: big main photo + every other one as a thumbnail ----
+
+/** Every photo of the dog, the cover first. */
+function photosOf(dog) {
+  const p = normalizePhotos(dog.photos);
+  const cover = firstPhoto(p);
+  return cover ? [cover, ...p.list.filter((x) => x !== cover)] : p.list;
+}
+
+function galleryHTML(photos) {
+  const many = photos.length > 1;
+  return `
+    <div class="kiosk-gallery">
+      <button type="button" class="kiosk-gallery__main" id="kMain" aria-label="${escapeHtml(t('k_photo_open'))}">
+        <img class="kiosk-gallery__blur" src="${escapeHtml(photos[0])}" alt="" aria-hidden="true" />
+        <img class="kiosk-gallery__img" src="${escapeHtml(photos[0])}" alt="" />
+        <span class="kiosk-gallery__zoom"><i class="ti ti-arrows-maximize"></i></span>
+        ${many ? `<span class="kiosk-gallery__count" id="kCount">1 / ${photos.length}</span>` : ''}
+      </button>
+      ${many ? `<div class="kiosk-gallery__thumbs">${photos.map((src, i) => `
+        <button type="button" class="kiosk-gallery__thumb ${i === 0 ? 'is-on' : ''}" data-i="${i}">
+          <img src="${escapeHtml(src)}" alt="" loading="lazy" /></button>`).join('')}</div>` : ''}
+    </div>`;
+}
+
+function wireGallery(el, photos) {
+  let cur = 0;
+  const main = $('#kMain', el);
+  const show = (i) => {
+    cur = i;
+    $('.kiosk-gallery__img', main).src = photos[i];
+    $('.kiosk-gallery__blur', main).src = photos[i];
+    const count = $('#kCount', el);
+    if (count) count.textContent = `${i + 1} / ${photos.length}`;
+    $$('.kiosk-gallery__thumb', el).forEach((b) => b.classList.toggle('is-on', Number(b.dataset.i) === i));
+  };
+  main.onclick = () => openViewer(photos, cur, show);
+  $$('.kiosk-gallery__thumb', el).forEach((b) => { b.onclick = () => show(Number(b.dataset.i)); });
+}
+
+/**
+ * Full-screen photo viewer: arrows, swipe, keyboard, "2 / 5". Tapping the dark
+ * area (or ✕) closes it. `onChange` keeps the card's main photo in step.
+ */
+function openViewer(photos, start, onChange) {
+  closeOverlays();
+  let i = start;
+  const many = photos.length > 1;
+  const box = document.createElement('div');
+  box.className = 'kiosk-viewer';
+  box.innerHTML = `
+    <img class="kiosk-viewer__img" src="${escapeHtml(photos[i])}" alt="" draggable="false" />
+    <button type="button" class="kiosk-viewer__close" aria-label="${escapeHtml(t('k_close'))}"><i class="ti ti-x"></i></button>
+    ${many ? `
+      <button type="button" class="kiosk-viewer__nav kiosk-viewer__nav--prev" aria-label="${escapeHtml(t('k_back'))}"><i class="ti ti-chevron-left"></i></button>
+      <button type="button" class="kiosk-viewer__nav kiosk-viewer__nav--next" aria-label="${escapeHtml(t('k_next'))}"><i class="ti ti-chevron-right"></i></button>
+      <div class="kiosk-viewer__count">${i + 1} / ${photos.length}</div>` : ''}`;
+  root().appendChild(box);
+  const img = $('.kiosk-viewer__img', box);
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!still) {
+    box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+    img.animate([{ transform: 'scale(.92)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+      { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+  }
+
+  const go = (dir) => {
+    if (!many) return;
+    i = (i + dir + photos.length) % photos.length;
+    img.src = photos[i];
+    $('.kiosk-viewer__count', box).textContent = `${i + 1} / ${photos.length}`;
+    if (!still) {
+      img.animate([{ opacity: 0, transform: `translateX(${dir * 48}px)` }, { opacity: 1, transform: 'none' }],
+        { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    }
+    onChange(i);
+  };
+  const close = () => { document.removeEventListener('keydown', onKey); box.remove(); };
+  const onKey = (e) => {
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowLeft') go(-1);
+    else if (e.key === 'ArrowRight') go(+1);
+  };
+  document.addEventListener('keydown', onKey);
+
+  $('.kiosk-viewer__close', box).onclick = close;
+  if (many) {
+    $('.kiosk-viewer__nav--prev', box).onclick = () => go(-1);
+    $('.kiosk-viewer__nav--next', box).onclick = () => go(+1);
+  }
+  // Swipe left / right on the photo; a plain tap on the dark area closes.
+  let x0 = null;
+  box.addEventListener('pointerdown', (e) => { x0 = e.clientX; });
+  box.addEventListener('pointerup', (e) => {
+    if (x0 === null) return;
+    const dx = e.clientX - x0;
+    x0 = null;
+    if (Math.abs(dx) > 50) go(dx < 0 ? +1 : -1);
+    else if (e.target === box) close();
+  });
+}
+
 function renderCard(dog) {
-  const pic = photoOf(dog);
+  const photos = photosOf(dog);
   const sub = [dog.breed, dog.color, dog.sex && t(dog.sex.toLowerCase())].filter(Boolean).join(' · ');
   const care = careLabels(dog);
 
@@ -494,11 +596,10 @@ function renderCard(dog) {
         <h2 class="kiosk-title">${escapeHtml(t('k_card_title'))}</h2>
       </div>
 
-      <div class="kiosk-card__hero">
-        ${pic
-          ? `<img class="kiosk-card__pic" src="${escapeHtml(pic)}" alt="" />`
+      <div class="kiosk-card__hero ${photos.length ? 'kiosk-card__hero--photos' : ''}">
+        ${photos.length ? galleryHTML(photos)
           : `<span class="kiosk-card__pic kiosk-card__pic--empty"><i class="ti ti-dog"></i></span>`}
-        <div>
+        <div class="kiosk-card__info">
           <div class="kiosk-card__name">${escapeHtml(dog.name)}</div>
           ${sub ? `<div class="kiosk-card__sub">${escapeHtml(sub)}</div>` : ''}
           ${dog.birthday ? `<div class="kiosk-card__sub"><i class="ti ti-cake"></i> ${escapeHtml(fmtDate(dog.birthday))}</div>` : ''}
@@ -546,6 +647,7 @@ function renderCard(dog) {
     </div>`, (el) => {
     $('#kBack', el).onclick = () => renderSearch();
     $('#kDone', el).onclick = renderWelcome;
+    if (photos.length) wireGallery(el, photos);
   });
 }
 

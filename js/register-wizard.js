@@ -13,7 +13,35 @@ import { $, $$, escapeHtml, todayISO, termKey, tidyTerm } from './utils.js';
 
 const EASE_OUT = 'cubic-bezier(.2, .8, .2, 1)';
 
+// What sits above each question: a short looping video (video/<name>.mp4 plus
+// a .webp poster that shows while it loads), else a photo, else the step's
+// icon. To give a step a video or a photo, add it here.
+const STEP_ICONS = { name: 'paw', owner: 'user', phone: 'phone', breed: 'dog', details: 'sparkles' };
+const STEP_VIDEOS = { name: 'video/paso-nombre' };
+const STEP_IMAGES = { owner: 'img/paso-dueno.webp', breed: 'img/paso-raza.webp', details: 'img/paso-detalles.webp' };
+
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * The 10 digits of a US number. A leading country code 1 is dropped as it is
+ * typed: no US area code starts with 1, so "1281…" can only mean +1 281….
+ */
+function usDigits(value) {
+  return String(value || '').replace(/\D/g, '').replace(/^1/, '').slice(0, 10);
+}
+
+/**
+ * Format as the customer types: "2812" → "(281) 2", up to "(281) 223-7882",
+ * the same way the Agenda shows phones. Deleting works naturally because the
+ * format is rebuilt from the digits each time.
+ */
+function usPhoneMask(value) {
+  const d = usDigits(value);
+  if (!d) return '';
+  if (d.length <= 3) return `(${d}`;
+  if (d.length <= 6) return `(${d.slice(0, 3)}) ${d.slice(3)}`;
+  return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
+}
 
 /**
  * Known terms ranked against what the customer typed: exact match first, then
@@ -71,6 +99,66 @@ function swapCard(stage, html, dir) {
   return card;
 }
 
+const HEART_PATH = 'M12 21s-7.5-4.6-10-9.3C.4 8.6 2.1 4.5 6 4.5c2.2 0 3.5 1.2 4.3 2.4l1.7 2.4 1.7-2.4c.8-1.2 2.1-2.4 4.3-2.4 3.9 0 5.6 4.1 4 7.2C19.5 16.4 12 21 12 21z';
+const LOVE_MS = 4_000; // closes itself if nobody taps "Great!"
+
+/**
+ * "Dog registered!" — a heart pops in, beats and throws little hearts, over
+ * the last step. Resolves when it closes (button, tap outside, or by itself),
+ * so the caller can move on to its thank-you screen.
+ */
+function celebrate(host, dogName) {
+  return new Promise((resolve) => {
+    const still = reducedMotion();
+    const burst = still ? '' : Array.from({ length: 10 }, (_, i) => {
+      const a = (i / 10) * Math.PI * 2 + 0.3;
+      const r = 78 + (i % 3) * 16;
+      return `<svg class="kiosk-love__spark" viewBox="0 0 24 24" style="--dx:${(Math.cos(a) * r).toFixed(0)}px;--dy:${(Math.sin(a) * r).toFixed(0)}px;--d:${(i % 4) * 40}ms;--s:${(0.5 + (i % 3) * 0.2).toFixed(1)}"><path d="${HEART_PATH}"/></svg>`;
+    }).join('');
+    const box = document.createElement('div');
+    box.className = 'kiosk-overlay kiosk-love';
+    box.innerHTML = `
+      <div class="kiosk-overlay__card kiosk-love__card" role="alertdialog" aria-modal="true" aria-labelledby="loveTitle">
+        <div class="kiosk-love__heart" aria-hidden="true">
+          <span class="kiosk-love__ring"></span>
+          ${burst}
+          <svg class="kiosk-love__big" viewBox="0 0 24 24">
+            <defs><linearGradient id="loveGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#F58BB8"/><stop offset=".55" stop-color="#EC5B98"/><stop offset="1" stop-color="#CE3D7B"/>
+            </linearGradient></defs>
+            <path d="${HEART_PATH}" fill="url(#loveGrad)"/>
+            <path d="M7.2 7.6c-1.3.2-2.2 1.3-2.3 2.6" fill="none" stroke="#fff" stroke-width="1.2" stroke-linecap="round" opacity=".7"/>
+          </svg>
+        </div>
+        <h3 class="kiosk-overlay__title" id="loveTitle">${escapeHtml(t('k_love_title'))}</h3>
+        <p class="kiosk-overlay__text">${escapeHtml(t('k_love_sub', { dog: dogName }))}</p>
+        <div class="kiosk-overlay__btns">
+          <button type="button" class="kiosk-btn kiosk-btn--primary" data-act="ok">${escapeHtml(t('k_love_ok'))}</button>
+        </div>
+      </div>`;
+    (host.closest('.kiosk') || document.body).appendChild(box);
+    if (!still) {
+      box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+      box.firstElementChild.animate(
+        [{ opacity: 0, transform: 'translateY(24px) scale(.9)' }, { opacity: 1, transform: 'none' }],
+        { duration: 420, easing: 'cubic-bezier(.2, 1.3, .4, 1)' });
+    }
+    let done = false;
+    const close = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      const end = () => { box.remove(); resolve(); };
+      if (still) { end(); return; }
+      box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-in', fill: 'forwards' }).onfinish = end;
+    };
+    const timer = setTimeout(close, LOVE_MS);
+    $('[data-act="ok"]', box).onclick = close;
+    box.addEventListener('click', (e) => { if (e.target === box) close(); });
+    $('[data-act="ok"]', box).focus({ preventScroll: true });
+  });
+}
+
 /**
  * Render the wizard into `host` (its content is replaced).
  *
@@ -88,8 +176,24 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
   const reg = { name: '', ownerFirst: '', ownerLast: '', phone: '', breed: '', color: '', sex: '', birthday: '' };
   const dogName = () => reg.name || '…';
 
-  const question = (icon, title, sub = '') => `
-    <div class="kiosk-wiz__ico" data-rise><i class="ti ti-${icon}"></i></div>
+  const media = (step) => {
+    const v = STEP_VIDEOS[step];
+    const img = STEP_IMAGES[step];
+    if (!v && img) {
+      return `<div class="kiosk-wiz__media kiosk-wiz__media--${step}" data-rise>
+        <img src="${img}" alt="" draggable="false" /></div>`;
+    }
+    if (!v) return `<div class="kiosk-wiz__ico" data-rise><i class="ti ti-${STEP_ICONS[step]}"></i></div>`;
+    // Muted + playsinline is what lets phones autoplay it. With reduced motion
+    // it stays on the still poster.
+    return `<div class="kiosk-wiz__media" data-rise>
+      <video src="${v}.mp4" poster="${v}.webp" muted loop playsinline disablepictureinpicture
+             preload="auto" ${reducedMotion() ? '' : 'autoplay'} aria-hidden="true" tabindex="-1"></video>
+    </div>`;
+  };
+
+  const question = (step, title, sub = '') => `
+    ${media(step)}
     <h2 class="kiosk-wiz__q" data-rise>${escapeHtml(title)}</h2>
     ${sub ? `<p class="kiosk-wiz__sub" data-rise>${escapeHtml(sub)}</p>` : ''}`;
 
@@ -102,14 +206,14 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
   const STEPS = [
     {
       html: () => `
-        ${question('paw', t('k_q_dog'))}
+        ${question('name', t('k_q_dog'))}
         <div data-rise>${input('wName', reg.name, `autocapitalize="words" enterkeyhint="next" placeholder="${escapeHtml(t('k_q_dog_ph'))}"`)}</div>`,
       read: (c) => { reg.name = $('#wName', c).value.trim(); },
       check: () => (reg.name ? '' : t('k_required_name')),
     },
     {
       html: () => `
-        ${question('user', t('k_q_owner', { dog: dogName() }), t('k_q_owner_sub', { dog: dogName() }))}
+        ${question('owner', t('k_q_owner', { dog: dogName() }), t('k_q_owner_sub', { dog: dogName() }))}
         <div class="kiosk-wiz__pair" data-rise>
           <label class="kiosk-field"><span class="kiosk-field__lbl">${escapeHtml(t('owner_first'))}</span>
             ${input('wOwnerF', reg.ownerFirst, 'autocapitalize="words" autocomplete="given-name" enterkeyhint="next"')}</label>
@@ -125,13 +229,19 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
     {
       html: () => `
         ${question('phone', t('k_q_phone'), t('k_q_phone_sub', { dog: dogName() }))}
-        <div data-rise>${input('wPhone', reg.phone, 'type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="next" placeholder="0000 0000"')}</div>`,
+        <div data-rise>${input('wPhone', reg.phone, 'type="tel" inputmode="numeric" autocomplete="tel-national" enterkeyhint="next" maxlength="14" placeholder="(555) 123-4567"')}</div>`,
       read: (c) => { reg.phone = $('#wPhone', c).value.trim(); },
+      // Optional, but if they type one it must be a whole US number.
+      check: () => (!reg.phone || usDigits(reg.phone).length === 10 ? '' : t('k_phone_invalid')),
       skip: true,
+      mount: (c) => {
+        const field = $('#wPhone', c);
+        field.addEventListener('input', () => { field.value = usPhoneMask(field.value); });
+      },
     },
     {
       html: () => `
-        ${question('dog', t('k_q_breed', { dog: dogName() }), t('k_q_breed_sub'))}
+        ${question('breed', t('k_q_breed', { dog: dogName() }), t('k_q_breed_sub'))}
         <div class="kiosk-wiz__search" data-rise>
           <i class="ti ti-search"></i>
           ${input('wBreed', reg.breed, `autocapitalize="words" enterkeyhint="next" placeholder="${escapeHtml(t('k_breed_ph'))}"`)}
@@ -179,7 +289,7 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
           <button type="button" class="kiosk-sex__btn kiosk-sex__btn--${value.toLowerCase()} ${reg.sex === value ? 'is-on' : ''}"
                   data-sex="${value}"><i class="ti ti-${icon}"></i><span>${escapeHtml(label)}</span></button>`;
         return `
-          ${question('sparkles', t('k_q_details', { dog: dogName() }))}
+          ${question('details', t('k_q_details', { dog: dogName() }))}
           <div class="kiosk-wiz__fields">
             <div class="kiosk-field" data-rise>
               <label class="kiosk-field__lbl" for="wColor">${escapeHtml(t('color'))}</label>
@@ -310,6 +420,8 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
     card.addEventListener('input', () => $('[data-err]', card)?.classList.add('d-none'));
     card.addEventListener('click', (e) => { if (e.target.closest('[data-sex], [data-color], [data-pick]')) touched = true; });
     if (s.mount) s.mount(card, () => { if (step === at) go(+1); });
+    // Markup inserted by script doesn't always honour `autoplay`: nudge it.
+    if (!reducedMotion()) card.querySelector('video')?.play().catch(() => {});
     // Text steps open the keyboard straight away; the last step has several
     // kinds of answer, so it waits for the customer to choose.
     if (!last) card.querySelector('input')?.focus({ preventScroll: true });
@@ -322,7 +434,6 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
     btn.innerHTML = `<i class="ti ti-loader-2 kiosk-spin"></i>${escapeHtml(t('k_sending'))}`;
     try {
       await save({ ...reg });
-      onDone({ ...reg });
     } catch (e) {
       console.error('Registration failed', e);
       sending = false;
@@ -330,7 +441,11 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
       btn.innerHTML = `<i class="ti ti-check"></i>${escapeHtml(t('k_finish'))}`;
       showError(t('k_save_failed'));
       onActivity();
+      return;
     }
+    btn.innerHTML = `<i class="ti ti-heart-filled"></i>${escapeHtml(t('k_finish'))}`;
+    await celebrate(host, reg.name);
+    onDone({ ...reg });
   };
 
   show(0);
@@ -341,6 +456,13 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
       if (touched) return true;
       if (card) STEPS[step].read(card);
       return Object.values(reg).some(Boolean);
+    },
+    /** Redraw the current step in the current language, keeping every answer. */
+    relabel() {
+      if (sending || !card) return;
+      STEPS[step].read(card);
+      $('.kiosk-wiz__label', host).textContent = t('k_form_title');
+      show(0);
     },
   };
 }

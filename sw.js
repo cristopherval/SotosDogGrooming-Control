@@ -1,5 +1,5 @@
 // sw.js — minimal offline cache for the app shell
-const CACHE = 'sotos-v37';
+const CACHE = 'sotos-v39';
 const ASSETS = [
   './',
   './index.html',
@@ -38,6 +38,10 @@ const ASSETS = [
   './icons/apple-touch-icon.png',
   './icons/favicon-48.png',
   './img/welcome-dogs.webp',
+  './video/paso-nombre.webp',
+  './img/paso-dueno.webp',
+  './img/paso-detalles.webp',
+  './img/paso-raza.webp',
   './img/toy-bone.svg',
   './img/toy-ball-teal.svg',
   './img/toy-ball-pink.svg',
@@ -61,6 +65,10 @@ self.addEventListener('fetch', (e) => {
   // Only handle our own app shell. Supabase (auth/REST/storage) and CDN requests
   // are cross-origin — let them go straight to the network (online-only data).
   if (new URL(req.url).origin !== self.location.origin) return;
+  // Videos are streamed in pieces (Range requests). Leave them to the browser:
+  // a service worker answering those can stall playback, and partial answers
+  // can't be cached anyway.
+  if (req.headers.has('range') || req.destination === 'video') return;
   // Network-first: always load the latest code when online; fall back to the
   // cached shell only when offline. (App data is online-only anyway.)
   e.respondWith(

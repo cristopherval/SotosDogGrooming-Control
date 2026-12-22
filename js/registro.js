@@ -7,16 +7,36 @@
 // a registration made on the tablet itself.
 import { sb, store } from './store.js';
 import { t } from './i18n.js';
-import { $, escapeHtml, groupTerms, canonicalFrom } from './utils.js';
+import { $, $$, escapeHtml, groupTerms, canonicalFrom } from './utils.js';
 import { mountRegisterWizard } from './register-wizard.js';
 
-// Speak the phone's language (Spanish or English).
-const lang = (navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en';
-store.data.settings.language = lang;
-document.documentElement.lang = lang;
-document.title = `${t('k_form_title')} · Soto's Dog Grooming`;
-
 const host = $('#regRoot');
+
+// Opens in English; the EN / ES switch in the header changes it at any point
+// without losing what was typed. The choice is kept for this visit only.
+const LANG_KEY = 'sotos_reg_lang';
+let lang = 'en';
+try { if (sessionStorage.getItem(LANG_KEY) === 'es') lang = 'es'; } catch (e) { /* private mode */ }
+
+let wizard = null;     // the running wizard, or null on the thank-you screen
+let thanksName = '';   // whose thank-you is showing, to redraw it in the other language
+
+function applyLang(next) {
+  lang = next;
+  store.data.settings.language = lang;
+  document.documentElement.lang = lang;
+  document.title = `${t('k_form_title')} · Soto's Dog Grooming`;
+  $$('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
+  try { sessionStorage.setItem(LANG_KEY, lang); } catch (e) { /* private mode */ }
+}
+
+$$('[data-lang]').forEach((b) => {
+  b.onclick = () => {
+    if (b.dataset.lang === lang) return;
+    applyLang(b.dataset.lang);
+    if (wizard) wizard.relabel(); else if (thanksName) thanks(thanksName);
+  };
+});
 
 // Breeds and colors to search. Loaded in the background: if they arrive after
 // the breed step is already showing, the customer can still type their own.
@@ -27,7 +47,8 @@ sb.rpc('registro_terminos').then(({ data, error }) => {
 }, (e) => console.warn('Could not load breeds', e));
 
 function start() {
-  mountRegisterWizard(host, {
+  thanksName = '';
+  wizard = mountRegisterWizard(host, {
     terms: (field) => terms[field] || [],
     save: async (reg) => {
       const { error } = await sb.rpc('registro_crear', {
@@ -46,6 +67,8 @@ function start() {
 }
 
 function thanks(dogName) {
+  wizard = null;
+  thanksName = dogName;
   host.innerHTML = `
     <div class="kiosk__screen kiosk-centred kiosk-thanks">
       <div class="kiosk-thanks__ico"><i class="ti ti-circle-check"></i></div>
@@ -56,4 +79,5 @@ function thanks(dogName) {
   $('#rAgain', host).onclick = start;
 }
 
+applyLang(lang);
 start();
