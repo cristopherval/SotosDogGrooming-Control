@@ -19,6 +19,8 @@ const EASE_OUT = 'cubic-bezier(.2, .8, .2, 1)';
 const STEP_ICONS = { name: 'paw', owner: 'user', phone: 'phone', breed: 'dog', details: 'sparkles' };
 const STEP_VIDEOS = { name: 'video/paso-nombre' };
 const STEP_IMAGES = { owner: 'img/paso-dueno.webp', breed: 'img/paso-raza.webp', details: 'img/paso-detalles.webp' };
+// Shown whole across the card's width (with a blurred fill), never cropped.
+const FIT_IMAGES = new Set(['breed', 'details']);
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -179,6 +181,12 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
   const media = (step) => {
     const v = STEP_VIDEOS[step];
     const img = STEP_IMAGES[step];
+    if (!v && img && FIT_IMAGES.has(step)) {
+      // Whole photo across the card, a blurred copy of it filling the sides.
+      return `<div class="kiosk-wiz__media kiosk-wiz__media--${step} kiosk-wiz__media--fit" data-rise>
+        <img class="kiosk-wiz__media-bg" src="${img}" alt="" aria-hidden="true" draggable="false" />
+        <img class="kiosk-wiz__media-fg" src="${img}" alt="" draggable="false" /></div>`;
+    }
     if (!v && img) {
       return `<div class="kiosk-wiz__media kiosk-wiz__media--${step}" data-rise>
         <img src="${img}" alt="" draggable="false" /></div>`;
