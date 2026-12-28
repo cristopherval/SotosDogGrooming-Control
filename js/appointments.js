@@ -206,6 +206,7 @@ export function openVisitForm(dogId, onSaved, visitId, opts = {}) {
         <select id="vEmp" class="form-select">${empOptions}</select>
       </div>`,
     footHTML: `
+      ${visit && !checkout ? `<button class="btn btn-icon text-danger me-auto" data-act="delete" aria-label="${escapeHtml(t('delete'))}"><i class="ti ti-trash"></i></button>` : ''}
       <button class="btn btn-outline-secondary" data-act="cancel">${escapeHtml(t('cancel'))}</button>
       <button class="btn ${checkout ? 'btn-checkout' : 'btn-primary'}" data-act="save">${escapeHtml(checkout ? t('visit_checkout_save') : t('save'))}</button>`,
     onMount(body, foot) {
@@ -262,6 +263,17 @@ export function openVisitForm(dogId, onSaved, visitId, opts = {}) {
       }
 
       foot.querySelector('[data-act="cancel"]').onclick = closeModal;
+      // Remove a visit recorded by mistake (a double tap, the wrong dog...).
+      const del = foot.querySelector('[data-act="delete"]');
+      if (del) del.onclick = async () => {
+        // the confirm dialog replaces this form: reopen it if they say no
+        if (!(await confirmDialog(t('confirm_delete_visit')))) { openVisitForm(dogId, onSaved, visitId, opts); return; }
+        try {
+          await store.deleteAppointment(visit.id);
+          toast(t('deleted'));
+          if (typeof onSaved === 'function') onSaved();
+        } catch (e) { /* store toasted */ }
+      };
       const saveBtn = foot.querySelector('[data-act="save"]');
       saveBtn.onclick = async () => {
         let chosenDog = fixedDogId;
