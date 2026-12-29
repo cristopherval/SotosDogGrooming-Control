@@ -16,7 +16,7 @@ const EASE_OUT = 'cubic-bezier(.2, .8, .2, 1)';
 // What sits above each question: a short looping video (video/<name>.mp4 plus
 // a .webp poster that shows while it loads), else a photo, else the step's
 // icon. To give a step a video or a photo, add it here.
-const STEP_ICONS = { name: 'paw', owner: 'user', phone: 'phone', breed: 'dog', details: 'sparkles' };
+const STEP_ICONS = { name: 'paw', owner: 'user', phone: 'phone', breed: 'dog', details: 'sparkles', cut: 'scissors' };
 const STEP_VIDEOS = { name: 'video/paso-nombre' };
 const STEP_IMAGES = { owner: 'img/paso-dueno.webp', breed: 'img/paso-raza.webp', details: 'img/paso-detalles.webp' };
 // Shown whole across the card's width (with a blurred fill), never cropped.
@@ -175,7 +175,7 @@ function celebrate(host, dogName) {
  */
 export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActivity = () => {} }) {
   // Everything the customer has answered so far; going back shows it again.
-  const reg = { name: '', ownerFirst: '', ownerLast: '', phone: '', breed: '', color: '', sex: '', birthday: '' };
+  const reg = { name: '', ownerFirst: '', ownerLast: '', phone: '', breed: '', color: '', sex: '', birthday: '', cutRequest: '' };
   const dogName = () => reg.name || '…';
 
   const media = (step) => {
@@ -221,11 +221,11 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
     },
     {
       html: () => `
-        ${question('owner', t('k_q_owner', { dog: dogName() }), t('k_q_owner_sub', { dog: dogName() }))}
+        ${question('owner', t('k_q_owner'))}
         <div class="kiosk-wiz__pair" data-rise>
-          <label class="kiosk-field"><span class="kiosk-field__lbl">${escapeHtml(t('owner_first'))}</span>
+          <label class="kiosk-field"><span class="kiosk-field__lbl">${escapeHtml(t('k_first_name'))}</span>
             ${input('wOwnerF', reg.ownerFirst, 'autocapitalize="words" autocomplete="given-name" enterkeyhint="next"')}</label>
-          <label class="kiosk-field"><span class="kiosk-field__lbl">${escapeHtml(t('owner_last'))}</span>
+          <label class="kiosk-field"><span class="kiosk-field__lbl">${escapeHtml(t('k_last_name'))}</span>
             ${input('wOwnerL', reg.ownerLast, 'autocapitalize="words" autocomplete="family-name" enterkeyhint="go"')}</label>
         </div>`,
       read: (c) => {
@@ -301,7 +301,7 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
           <div class="kiosk-wiz__fields">
             <div class="kiosk-field" data-rise>
               <label class="kiosk-field__lbl" for="wColor">${escapeHtml(t('color'))}</label>
-              ${input('wColor', reg.color, `autocapitalize="words" enterkeyhint="done" placeholder="${escapeHtml(t('k_color_ph'))}"`)}
+              ${input('wColor', reg.color, `autocapitalize="words" enterkeyhint="go" placeholder="${escapeHtml(t('k_color_ph'))}"`)}
               ${colors.length ? `<div class="kiosk-picks kiosk-picks--sm">${colors.map((x) => `
                 <button type="button" class="kiosk-pick" data-color="${escapeHtml(x.label)}">${escapeHtml(x.label)}</button>`).join('')}</div>` : ''}
             </div>
@@ -336,6 +336,15 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
         });
       },
     },
+    {
+      // How they would like the cut, in their own words. Optional.
+      html: () => `
+        ${question('cut', t('k_q_cut', { dog: dogName() }), t('k_cut_hint'))}
+        <div data-rise><textarea id="wCut" class="kiosk-textarea kiosk-wiz__cut" rows="3" maxlength="500"
+          autocapitalize="sentences" placeholder="${escapeHtml(t('k_cut_request_ph'))}">${escapeHtml(reg.cutRequest)}</textarea></div>`,
+      read: (c) => { reg.cutRequest = $('#wCut', c).value.trim(); },
+      skip: true,
+    },
   ];
 
   let step = 0;
@@ -369,14 +378,14 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
   // or without coming from another box of the same step, lets it go again.
   let tapAt = -Infinity;
   wiz.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('input, label')) tapAt = performance.now();
+    if (e.target.closest('input, textarea, label')) tapAt = performance.now();
   }, true);
   wiz.addEventListener('keydown', (e) => { if (e.key === 'Tab') tapAt = performance.now(); }, true);
   wiz.addEventListener('focusin', (e) => {
     const box = e.target;
-    if (box.tagName !== 'INPUT') return;
+    if (box.tagName !== 'INPUT' && box.tagName !== 'TEXTAREA') return;
     const from = e.relatedTarget;
-    const sameStep = from?.tagName === 'INPUT' && from.closest('.kiosk-wiz__card') === box.closest('.kiosk-wiz__card');
+    const sameStep = (from?.tagName === 'INPUT' || from?.tagName === 'TEXTAREA') && from.closest('.kiosk-wiz__card') === box.closest('.kiosk-wiz__card');
     if (sameStep || performance.now() - tapAt < 1500) return;
     box.blur();
   });
@@ -431,7 +440,7 @@ export function mountRegisterWizard(host, { terms, save, onDone, onExit, onActiv
     const skip = $('[data-act="skip"]', card);
     if (skip) {
       skip.onclick = () => {
-        $$('input', card).forEach((i) => { i.value = ''; });
+        $$('input, textarea', card).forEach((i) => { i.value = ''; });
         go(+1);
       };
     }

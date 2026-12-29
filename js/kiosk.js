@@ -663,11 +663,10 @@ function renderForm() {
           id: store.uid('dog'),
           ...reg,
           employeeId: '',
-          // Blades, combs, care and the cut are filled in by the groomer
+          // Blades, combs and care are filled in by the groomer
           // after talking it through with the customer.
           bladeHead: '', bladeBody: '', combHead: '', combBody: '',
           care: Object.fromEntries(CARE_OPTIONS.map((o) => [o.key, false])),
-          cutRequest: '',
           price: '', notes: '',
           photos: normalizePhotos(null),
           vaccines: {},

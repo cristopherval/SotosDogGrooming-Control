@@ -977,6 +977,8 @@ body.kiosk-on { overflow: hidden; }
 @media (max-width: 560px) {
   .kiosk-wiz__stage { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }
   .kiosk-wiz__card { min-height: 0; }
+  /* A step without a picture (phone, cut) ends right under its buttons. */
+  .kiosk-wiz__card:not(:has(.kiosk-wiz__media)) { align-self: start; }
   .kiosk-wiz__card > * { flex-shrink: 0; }
   .kiosk-wiz__card > div.kiosk-wiz__media[data-rise] {
     flex: 1 1 0;
@@ -1051,6 +1053,8 @@ body.kiosk-on { overflow: hidden; }
 .kiosk-wiz__search .kiosk-input--xl { text-align: left; }
 
 .kiosk-wiz__search { position: relative; }
+/* The cut step: a roomy box for the customer's own words. */
+.kiosk-wiz__cut { display: block; text-align: left; font-size: clamp(17px, 2.4vmin, 22px); line-height: 1.4; min-height: 120px; }
 .kiosk-wiz__search > i {
   position: absolute;
   left: 22px;

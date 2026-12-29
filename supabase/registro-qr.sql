@@ -53,6 +53,7 @@ language plpgsql volatile security definer set search_path = '' as $$
 declare
   v_headers jsonb; v_ip text; v_id text; v_bday date;
   v_name text; v_first text; v_last text; v_phone text; v_breed text; v_color text; v_sex text;
+  v_cut text;
 begin
   -- one connection can't flood the review list
   begin
@@ -75,6 +76,8 @@ begin
   v_breed := nullif(regexp_replace(btrim(coalesce(p->>'breed', '')), '\s+', ' ', 'g'), '');
   v_color := nullif(regexp_replace(btrim(coalesce(p->>'color', '')), '\s+', ' ', 'g'), '');
   v_sex   := nullif(p->>'sex', '');
+  -- how they'd like the cut, in their own words (line breaks kept, capped)
+  v_cut   := nullif(left(btrim(coalesce(p->>'cutRequest', '')), 500), '');
   if char_length(v_name) not between 1 and 50
      or char_length(v_first) not between 1 and 60
      or char_length(coalesce(v_last, '')) > 60
@@ -93,9 +96,9 @@ begin
 
   v_id := 'dog_qr_' || replace(gen_random_uuid()::text, '-', '');
   insert into public.dogs (id, name, breed, color, sex, birthday, owner_first, owner_last, phone,
-                           photos, vaccines, care, pending)
+                           cut_request, photos, vaccines, care, pending)
   values (v_id, v_name, v_breed, v_color, v_sex, v_bday, v_first, v_last, v_phone,
-          '{"list": [], "cover": ""}'::jsonb, '{}'::jsonb, '{}'::jsonb, true);
+          v_cut, '{"list": [], "cover": ""}'::jsonb, '{}'::jsonb, '{}'::jsonb, true);
 
   insert into public.registro_log (ip) values (v_ip);
   delete from public.registro_log where creado_en < now() - interval '2 days';
