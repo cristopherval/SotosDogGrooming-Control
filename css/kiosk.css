@@ -256,7 +256,8 @@ body.kiosk-on { overflow: hidden; }
   max-width: 100%;
   /* Height-first, because the photo is tall and portrait: on a landscape
      tablet, sizing by width alone would make it taller than the screen. */
-  max-height: min(52vh, 460px);
+  max-height: min(52vh, 460px, calc(100vh - 600px));
+  min-height: 160px;
   width: auto;
   object-fit: contain;
   filter: drop-shadow(0 16px 26px rgba(27, 110, 142, .26));
@@ -287,16 +288,17 @@ body.kiosk-on { overflow: hidden; }
      On a wide monitor width is now the limit, which is exactly what we want —
      the dogs fill their side. The cap allows for the frame's padding on top
      of the screen's own, so nothing ever gets clipped. */
-  .kiosk-hero { max-height: min(78vh, 900px); }
+  /* (the room the screen really has: minus its padding, the frame's padding
+     and the strip kept free for the QR) */
+  .kiosk-hero {
+    max-height: min(900px, calc(100vh - var(--k-qr-space) - 2 * clamp(14px, 3vmin, 40px) - 2 * clamp(18px, 3.2vmin, 46px) - 8px));
+    min-height: 0;
+  }
 
   /* Each half is narrower than the full screen, so the choices stack. */
   .kiosk-choices { flex-direction: column; max-width: none; }
 }
 
-/* A short landscape tablet: give the photo less height so nothing clips. */
-@media (max-height: 700px) {
-  .kiosk-hero { max-height: 76vh; }
-}
 @media (max-height: 560px) {
   .kiosk-welcome__tagline { display: none; }
 }
@@ -470,8 +472,10 @@ body.kiosk-on { overflow: hidden; }
 
 /* The photo is the point — make it fill the card. */
 .kiosk-result__pic {
-  width: clamp(176px, 23vmin, 256px);
-  height: clamp(176px, 23vmin, 256px);
+  /* grows with the screen but leaves room for the rest of the search screen,
+     so a short landscape tablet never has to scroll */
+  width: clamp(96px, min(22vmin, calc(100vh - 627px)), 256px);
+  height: clamp(96px, min(22vmin, calc(100vh - 627px)), 256px);
   border-radius: 20px;
   object-fit: cover;
   background: var(--k-sky-soft);
@@ -484,6 +488,14 @@ body.kiosk-on { overflow: hidden; }
 }
 .kiosk-result__name { font-size: clamp(20px, 3vmin, 29px); font-weight: 900; color: var(--k-teal-deep); }
 .kiosk-result__sub { font-size: clamp(13px, 1.9vmin, 17px); color: var(--k-muted); }
+
+/* Short landscape tablet: the search screen tightens up so it never scrolls. */
+@media (max-height: 760px) and (orientation: landscape) {
+  .kiosk-hint-strong { display: none; }
+  .kiosk-result { gap: 6px; padding-block: 10px 12px; }
+  .kiosk-search__row { margin-bottom: 10px; }
+  .kiosk-carousel { padding-bottom: 10px; }
+}
 
 /* Carousel arrows — only shown while the row actually overflows. */
 .kiosk-carousel__nav {
@@ -911,19 +923,6 @@ body.kiosk-on { overflow: hidden; }
   .kiosk-wiz__card { gap: 10px; }
   .kiosk-wiz__fields { gap: 12px; }
 }
-/* Videos keep their own 16:9 shape instead of being cropped into a wide
-   strip: on a tablet or PC that crop zoomed in and looked stretched. */
-/* (On a phone the strip already looks right, so this is tablet / PC only.) */
-@media (min-width: 561px) {
-  /* (as specific as the width:100% rule for [data-rise] blocks, and later) */
-  .kiosk-wiz__card > div.kiosk-wiz__media.kiosk-wiz__media--video[data-rise] {
-    /* explicit width from the usual strip height; height follows the ratio */
-    width: min(100%, calc(clamp(170px, 30vh, 300px) * 16 / 9));
-    height: auto;
-    aspect-ratio: 16 / 9;
-  }
-  .kiosk-wiz__card .kiosk-wiz__media--video video { object-position: 50% 50%; }
-}
 /* Breed and last-step photos: always the full width of the card, on any
    screen. The whole picture is shown (never cropped to a nose) and a blurred
    copy of it fills the sides, feathered in so it reads as one image. The
@@ -935,14 +934,6 @@ body.kiosk-on { overflow: hidden; }
   width: 100%;
   aspect-ratio: auto;
 }
-.kiosk-wiz__card > div.kiosk-wiz__media.kiosk-wiz__media--details[data-rise] {
-  height: clamp(100px, calc(69vh - 505px), 300px);
-  height: clamp(100px, calc(69dvh - 505px), 300px);
-}
-.kiosk-wiz__card > div.kiosk-wiz__media.kiosk-wiz__media--breed[data-rise] {
-  height: clamp(110px, calc(100vh - 600px), 270px);
-  height: clamp(110px, calc(100dvh - 600px), 270px);
-}
 .kiosk-wiz__media--fit .kiosk-wiz__media-bg {
   position: absolute;
   inset: -30px;
@@ -952,7 +943,8 @@ body.kiosk-on { overflow: hidden; }
   filter: blur(22px) saturate(1.15);
 }
 .kiosk-wiz__media--fit .kiosk-wiz__media-fg {
-  position: relative;
+  position: absolute;
+  margin: auto;
   width: auto;
   max-width: 100%;
   height: 100%;
@@ -971,24 +963,47 @@ body.kiosk-on { overflow: hidden; }
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
 }
-/* Phones: a step never scrolls. The card fills the screen under the progress
-   bar and the step's picture takes whatever height is left over (and gives
-   it back when the keyboard opens), from a thin strip up to 300px. */
+/* Every screen size: a step never scrolls. The card is as tall as its
+   content, but never taller than the room under the progress bar; the step's
+   picture is what gives way (from 300px down to a thin strip), so the
+   question, the answers and the buttons always fit: phone, tablet either way
+   round, or PC. Pictures are laid in absolutely, so they follow whatever
+   height the strip ends up with. */
+.kiosk-wiz__stage { flex: 1 1 auto; min-height: 0; margin-block: 0; grid-template-rows: minmax(0, 1fr); }
+.kiosk-wiz__card { min-height: 0; max-height: 100%; align-self: center; }
+.kiosk-wiz__card > * { flex-shrink: 0; }
+.kiosk-wiz__card > div.kiosk-wiz__media[data-rise] {
+  position: relative;
+  flex: 0 1 300px;
+  min-height: 72px;
+  height: auto;
+}
+.kiosk-wiz__card > div.kiosk-wiz__media.kiosk-wiz__media--breed[data-rise] { flex-basis: 270px; }
+.kiosk-wiz__media > video,
+.kiosk-wiz__media > img { position: absolute; inset: 0; }
+/* The video keeps its own 16:9 shape at whatever height it gets, centred. */
+.kiosk-wiz__card > div.kiosk-wiz__media.kiosk-wiz__media--video[data-rise] {
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  overflow: visible;
+}
+.kiosk-wiz__media--video > video {
+  width: auto;
+  max-width: 100%;
+  height: 100%;
+  margin: auto;
+  aspect-ratio: 16 / 9;
+  object-position: 50% 50%;
+  border-radius: 22px;
+  background: var(--k-sky-soft);
+  box-shadow: 0 14px 30px rgba(27, 110, 142, .2);
+}
+/* Phones: the question sits at the top (above the keyboard), and the picture
+   may shrink further. */
 @media (max-width: 560px) {
-  .kiosk-wiz__stage { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }
-  .kiosk-wiz__card { min-height: 0; }
-  /* A step without a picture (phone, cut) ends right under its buttons. */
-  .kiosk-wiz__card:not(:has(.kiosk-wiz__media)) { align-self: start; }
-  .kiosk-wiz__card > * { flex-shrink: 0; }
-  .kiosk-wiz__card > div.kiosk-wiz__media[data-rise] {
-    flex: 1 1 0;
-    min-height: 40px;
-    max-height: 300px;
-    height: auto;
-    aspect-ratio: auto;
-  }
-  .kiosk-wiz__card > div.kiosk-wiz__media.kiosk-wiz__media--details[data-rise],
-  .kiosk-wiz__card > div.kiosk-wiz__media.kiosk-wiz__media--breed[data-rise] { height: auto; }
+  .kiosk-wiz__card { align-self: start; }
+  .kiosk-wiz__card > div.kiosk-wiz__media[data-rise] { min-height: 40px; }
 }
 /* Phones: the last step holds three answers, so it runs a size smaller. */
 @media (max-width: 560px) {
@@ -1001,6 +1016,14 @@ body.kiosk-on { overflow: hidden; }
   .kiosk-wiz__fields .kiosk-pick { min-height: 38px; padding: 6px 14px; }
   .kiosk-wiz__fields .kiosk-picks--sm { margin-top: 0; gap: 6px; }
   .kiosk-wiz__fields .kiosk-sex__btn { min-height: 50px; }
+}
+/* Short tablet screens: the last step's three answers run a little smaller. */
+@media (min-width: 561px) and (max-height: 800px) {
+  .kiosk-wiz__fields { gap: 10px; }
+  .kiosk-wiz__fields .kiosk-field { gap: 4px; }
+  .kiosk-wiz__fields .kiosk-input--xl { min-height: 58px; padding-block: 10px; }
+  .kiosk-wiz__fields .kiosk-pick { min-height: 44px; padding-block: 8px; }
+  .kiosk-wiz__fields .kiosk-sex__btn { min-height: 58px; }
 }
 /* Very short phones: the last step drops its picture to keep every answer
    and the Finish button on screen. */
